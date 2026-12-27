@@ -1,0 +1,16 @@
+plugins { id 'com.android.application' version '8.11.0' }
+android {
+ namespace 'city.switchyard'
+ compileSdk 36
+
+ defaultConfig { minSdk 26; targetSdk 36; versionCode providers.gradleProperty("apkCode").getOrElse("9").toInteger(); versionName providers.gradleProperty("apkVersion").getOrElse("0.9") }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+tasks.register('vendor',Copy){
+ into 'src/main/assets/vendor'
+ from('../node_modules/@fontsource/montserrat'){include 'files/montserrat-latin-900-normal.woff2','files/montserrat-latin-500-normal.woff2','files/montserrat-latin-700-normal.woff2','files/montserrat-latin-ext-900-normal.woff2','files/montserrat-latin-ext-500-normal.woff2','files/montserrat-latin-ext-700-normal.woff2','LICENSE'; rename 'LICENSE','montserrat-license.txt'}
+ from('../node_modules/leaflet/dist'){ include 'leaflet.js','leaflet.css' }
+ from('../node_modules/papaparse'){ include 'papaparse.min.js','LICENSE' }
+ from('../node_modules/leaflet'){ include 'LICENSE'; rename 'LICENSE','leaflet-license.txt' }
+}
+preBuild.dependsOn vendor

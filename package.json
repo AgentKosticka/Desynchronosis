@@ -1,0 +1,20 @@
+{
+  "name": "desynchronosis",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "node deck.test.mjs && node transit.test.mjs && node rules.test.mjs && node worker.test.mjs && node challenge.test.mjs && node investigation.test.mjs && node area.test.mjs",
+    "live": "node test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "commonjs",
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  },
+  "dependencies": {
+    "@fontsource/montserrat": "^6.0.1",
+    "leaflet": "^1.9.4",
+    "papaparse": "^5.7.2"
+  }
+}

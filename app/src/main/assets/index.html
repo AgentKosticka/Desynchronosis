@@ -1,0 +1,231 @@
+<!doctype html><meta charset="utf-8" /><meta
+  name="viewport"
+  content="width=device-width,initial-scale=1"
+/>
+<meta
+  http-equiv="Content-Security-Policy"
+  content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://switchyard-transit-7df2.bosejyolak.workers.dev"
+/>
+<link rel="stylesheet" href="vendor/leaflet.css" />
+<link rel="stylesheet" href="tickets.css" />
+<link rel="stylesheet" href="route.css" />
+<header>
+  <span id="clock"></span><strong>Desynchronosis</strong>
+  <div id="status">Transit hide and seek</div>
+</header>
+<div id="request"></div>
+<main id="home">
+  <div class="cover">
+    <h1>Desynchronosis</h1>
+    <div class="tag">Hide <b>+</b> Seek by transit</div>
+    <svg viewBox="0 0 400 155" aria-hidden="true">
+      <circle cx="266" cy="93" r="87" fill="#ff393e" />
+      <path
+        fill="#425367"
+        d="M0 94h22V68l19-14 20 14v21h9V52l8-40 8 40v10h19V48l8-36 8 36v40h27V72h35v34h97V91h26V70l23-18 17 18v12h17V51l10-25 11 25v29h16v68H0Z"
+      />
+      <path
+        fill="#122133"
+        d="M0 98l44-14 32 14h30l24-12 30 14h150l29-15 61 14v56H0Z"
+      />
+      <path fill="#fff" d="M0 155v-5l400-34v4zM95 155l305-32v2l-235 30z" />
+      <path
+        stroke="#b6c4ce"
+        fill="none"
+        stroke-width="1.5"
+        d="M0 2l400 22M190 53l26-20-35-21h38m-9 0 19 20-30 20"
+      />
+      <g transform="translate(113 41) skewY(-5)">
+        <path fill="#101c2a" d="M5 38h202v53H12Z" />
+        <path
+          fill="#fffbef"
+          d="M0 23Q0 3 19 3h156l39 20v57L86 95H13Q0 95 0 82Z"
+        />
+        <path fill="#fa3838" d="M0 62h87l127-4v22L86 96H12Q0 96 0 82Z" />
+        <path fill="#c52230" d="M87 62l127-4v22L87 96Z" />
+        <path fill="#d9e0e1" d="M3 14Q6 3 19 3h156l39 20-127-10Z" />
+        <path
+          fill="#1d2c3e"
+          d="M6 28Q6 19 15 19h27v37H6Zm40-9h27q8 0 8 9v28H46Z M90 20l22 2v65l-22 3Zm27 2 21 1v30h-21Zm25 2h17v29h-17Zm21 1h16v54l-16 2Zm20 1h14v26h-14Zm17 1h10v25h-10Z"
+        />
+        <path stroke="#fff" stroke-width="2" d="M101 21v67m70-63v55" />
+        <path fill="#63788a" d="M8 52l23-31h9L14 52Zm40 0 23-31h6L54 52Z" />
+        <rect x="28" y="6" width="31" height="11" rx="3" fill="#162435" />
+        <text
+          x="43"
+          y="15"
+          font-size="10"
+          text-anchor="middle"
+          fill="white"
+          font-weight="900"
+        >
+          22
+        </text>
+        <circle cx="14" cy="73" r="6" fill="white" />
+        <circle cx="73" cy="73" r="6" fill="white" />
+        <path stroke="white" stroke-width="3" d="M29 73h29m-23 6h17" />
+      </g>
+    </svg>
+  </div>
+  <div class="join">
+    <div class="switch">
+      <button id="joining" aria-pressed="true">Join a game</button
+      ><button id="hosting" aria-pressed="false">Host a game</button>
+    </div>
+    <label for="name">Team name</label>
+    <input
+      id="name"
+      maxlength="18"
+      placeholder="What should friends call you?"
+    />
+    <div id="enter">
+      <label for="invite">Room code</label>
+      <input
+        id="invite"
+        maxlength="10"
+        autocapitalize="characters"
+        spellcheck="false"
+        placeholder="10 characters from your host"
+      />
+      <button class="go wide" id="join">Join room</button>
+    </div>
+  </div>
+  <div class="ticket" hidden>
+    <label
+      >Rules<select id="mode">
+        <option value="book">Rulebook</option>
+        <option value="quick">Quick</option>
+      </select></label
+    >
+    <label
+      >Hiding turns per team<select id="cycles">
+        <option>1</option>
+        <option>2</option>
+        <option>3</option>
+      </select></label
+    >
+    <small id="duration"></small><label for="center">Map center</label>
+    <select id="center">
+      <option value="50.08,14.43">Praha • Muzeum</option>
+      <option value="49.195,16.608">Brno</option>
+      <option value="49.83,18.29">Ostrava</option>
+      <option value="49.747,13.377">Plzeň</option>
+      <option value="49.594,17.251">Olomouc</option>
+      <option value="48.974,14.474">České Budějovice</option>
+      <option value="search">Find a Czech stop…</option>
+      <option value="london">London practice</option>
+    </select>
+    <div hidden id="lookup">
+      <input id="term" placeholder="Town or stop, e.g. Liberec" />
+      <select id="hits" aria-label="Matching stops"></select>
+    </div>
+    <label for="size">Map size</label
+    ><select id="size" aria-label="Map size">
+      <option value="1">Small • 3 km</option>
+      <option value="2">Medium • 10 km</option>
+      <option value="3">Large • 50 km</option>
+    </select>
+    <small id="criteria"></small>
+    <p id="board"></p>
+    <details>
+      <summary>Use your own transit stops</summary>
+      <small
+        >Czech boards use Spojenka station groups. Import a GTFS stops.txt file
+        for another network. For more than 400 stops, allow GPS to choose the
+        nearest 400.</small
+      >
+      <button class="file" id="file">Import stops.txt</button>
+    </details>
+    <button class="go wide" id="create">Create room</button>
+  </div>
+  <aside>
+    <small
+      >During a Rulebook search, the hider shares GPS privately with the server,
+      even when locked. Seekers share question pins with the room.</small
+    >
+    <details>
+      <summary>How to play</summary>
+      <p>
+        Use one phone per team. Share the room code before starting. The game
+        picks who hides first.
+      </p>
+      <p>
+        Hiders travel to a stop and check in. Seekers use the map to ask
+        questions. Grey stripes mark eliminated areas. Answer in time to draw
+        cards.
+      </p>
+      <p>
+        Find the hider within 1.5 m to end the run. In Rulebook mode the longest
+        single run wins.
+      </p>
+      <small
+        >Keep precise location on. Background GPS stops during rest and at the
+        end of the run. OpenStreetMap receives requests for viewed map
+        tiles.</small
+      >
+    </details>
+    <details id="guide">
+      <summary>Investigation book</summary>
+      <p>
+        Pick a category to see its questions. Each answer gives the hider a
+        draw. Repeats cost another draw for every previous use.
+      </p>
+      <div id="families"></div>
+      <div id="browse"></div>
+    </details>
+    <button id="preview">Browse the hider deck</button>
+    <dialog id="gallery">
+      <button id="closeGallery">Close</button>
+      <div id="sample"></div>
+    </dialog>
+  </aside>
+</main>
+<nav aria-label="Game" hidden id="tabs"></nav>
+<main hidden id="game">
+  <div id="map"></div>
+  <div id="remaining"></div>
+  <details id="mapOptions">
+    <summary>Map settings</summary>
+    <label class="zoneToggle"
+      >Disable Swiss cheese map<input
+        type="checkbox"
+        role="switch"
+        id="smoothBoard"
+    /></label>
+    <small
+      >Keep the whole board clear between stops. Clues still eliminate areas.
+      Stop zones appear below 10 possible stops or 10% of the starting
+      area.</small
+    >
+    <small id="zoneStatus" aria-live="polite"></small>
+  </details>
+  <div id="gps"></div>
+  <div id="panel"></div>
+  <form hidden id="chat">
+    <input id="msg" placeholder="Message everyone" maxlength="140" /><button
+      class="go wide"
+    >
+      Send
+    </button>
+  </form>
+  <div id="feed"></div>
+  <button id="leave">Disconnect</button>
+</main>
+<dialog
+  id="disconnect"
+  aria-labelledby="disconnectTitle"
+  aria-describedby="disconnectInfo"
+>
+  <div class="exitBody">
+    <div class="exitRoute"><span id="exitCode"></span></div>
+    <h2 id="disconnectTitle">Disconnect from this game?</h2>
+    <p id="disconnectInfo"></p>
+    <button class="wide go" id="confirmLeave">Disconnect</button>
+    <button class="wide" id="stay" autofocus>Stay in game</button>
+  </div>
+</dialog>
+<div role="status" id="notice"></div>
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/papaparse.min.js"></script>
+<script type="module" src="game.mjs"></script>
+<script type="module" src="route.mjs"></script>
