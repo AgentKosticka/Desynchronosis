@@ -6,6 +6,17 @@ A multiplayer transit hide-and-seek game for Android 8 and later. One team hides
 
 **[Download the latest signed APK](https://github.com/AgentKosticka/Desynchronosis/releases/latest/download/Desynchronosis.apk)** · [All releases](https://github.com/AgentKosticka/Desynchronosis/releases) · [Playing guide](docs/playing.md)
 
+## Screenshots
+
+<p align="center">
+  <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" width="210" alt="Join or host a game under the red Prague tram illustration"></a>
+  <a href="docs/screenshots/investigation.png"><img src="docs/screenshots/investigation.png" width="210" alt="Investigation book showing six question categories and card rewards"></a>
+  <a href="docs/screenshots/prague.png"><img src="docs/screenshots/prague.png" width="210" alt="Simulated Prague search with three clues, hatched exclusions and 89 possible stops"></a>
+  <a href="docs/screenshots/dice.png"><img src="docs/screenshots/dice.png" width="210" alt="Selecting the result of a physical die roll during a curse challenge"></a>
+</p>
+
+The Prague replay starts with 189 stops. After one thermometer and two radar questions, 89 stops remain possible. Tap any screenshot for the full-size view.
+
 ## Install and play
 
 Sign in with a GitHub account that has access to this private repository. Download `Desynchronosis.apk` on your phone, open it and allow installation from that source if Android asks. Keep Android System WebView current.
