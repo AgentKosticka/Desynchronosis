@@ -13,7 +13,7 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,7 +33,7 @@ jobs:
           npm test
       - name: Build unsigned release
         run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
           ./gradlew --no-daemon :app:assembleRelease -PapkCode="$((1000 + GITHUB_RUN_NUMBER))" -PapkVersion="$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -46,7 +46,7 @@ jobs:
   release:
     needs: build
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: android-release
     permissions:
@@ -57,7 +57,7 @@ jobs:
           name: unsigned-${{ github.run_id }}
       - name: Align unsigned APK
         run: |
-          sdkmanager "build-tools;36.0.0"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
           echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -P 16 -f 4 app-release-unsigned.apk aligned.apk
       - name: Sign APK
