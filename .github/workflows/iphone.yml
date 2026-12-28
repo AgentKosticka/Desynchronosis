@@ -1,0 +1,94 @@
+name: iPhone
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing Android release tag
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select released game sources
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor "refs/tags/$TAG" HEAD
+          git restore --source="refs/tags/$TAG" --worktree app/src/main/assets package.json package-lock.json
+          echo "IOS_VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+          cache: npm
+      - name: Reuse the released APK's vendored fonts and scripts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" -p Desynchronosis.apk -p Desynchronosis.apk.sha256
+          shasum -a 256 -c Desynchronosis.apk.sha256
+          unzip -q Desynchronosis.apk 'assets/vendor/*' -d app/src/main
+          test -s app/src/main/assets/vendor/leaflet.js
+          test -s app/src/main/assets/vendor/papaparse.min.js
+      - name: Build and ad hoc sign for sideloading
+        run: |
+          npm ci
+          IOS_ADHOC=1 python3 ios/build.py
+          unzip -q Desynchronosis.ipa -d verify
+          app=verify/Payload/Desynchronosis.app
+          codesign --verify --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -F 'Signature=adhoc'
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = "$IOS_VERSION"
+          shasum -a 256 Desynchronosis.ipa > Desynchronosis.ipa.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: iphone-${{ github.run_id }}
+          path: |
+            Desynchronosis.ipa
+            Desynchronosis.ipa.sha256
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: iphone-${{ github.run_id }}
+      - name: Attach verified IPA to existing release
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c Desynchronosis.ipa.sha256
+          gh release upload "$TAG" Desynchronosis.ipa Desynchronosis.ipa.sha256
+          gh release view "$TAG" --json body --jq .body > notes.md
+          if ! grep -Fq 'Desynchronosis.ipa' notes.md; then
+            printf '\n**iPhone (iOS 16+)** Download Desynchronosis.ipa and use AltStore or Sideloadly to sign it for your device and install it. The included ad hoc code signature does not provide Apple provisioning.\n' >> notes.md
+            gh release edit "$TAG" --notes-file notes.md
+          fi

@@ -31,3 +31,4 @@ round-preview/
 /*.png
 /preview-round.mjs
 __pycache__/
+*.ipa

@@ -85,3 +85,11 @@ jobs:
             --target "$GITHUB_SHA" --title "Desynchronosis $VERSION" --generate-notes \
             --notes "Android 8+. Install Desynchronosis.apk. If you have an older debug build, finish any active game and uninstall that build first. Future signed releases can update in place."
 
+
+  iphone:
+    needs: release
+    permissions:
+      contents: write
+    uses: ./.github/workflows/iphone.yml
+    with:
+      tag: v0.9.${{ github.run_number }}
