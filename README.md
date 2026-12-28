@@ -12,10 +12,14 @@ A multiplayer transit hide-and-seek game for Android 8 and later. One team hides
   <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" width="210" alt="Join or host a game under the red Prague tram illustration"></a>
   <a href="docs/screenshots/investigation.png"><img src="docs/screenshots/investigation.png" width="210" alt="Investigation book showing six question categories and card rewards"></a>
   <a href="docs/screenshots/prague.png"><img src="docs/screenshots/prague.png" width="210" alt="Simulated Prague search with three clues, hatched exclusions and 89 possible stops"></a>
+</p>
+<p align="center">
+  <a href="docs/screenshots/clues.png"><img src="docs/screenshots/clues.png" width="210" alt="Clue board with the hider and three pinned answers"></a>
   <a href="docs/screenshots/dice.png"><img src="docs/screenshots/dice.png" width="210" alt="Selecting the result of a physical die roll during a curse challenge"></a>
+  <a href="docs/screenshots/scores.png"><img src="docs/screenshots/scores.png" width="210" alt="Final standings ranked by each team's best hiding time"></a>
 </p>
 
-The Prague replay starts with 189 stops. After one thermometer and two radar questions, 89 stops remain possible. Tap any screenshot for the full-size view.
+These Android screenshots show a simulated game. In the Prague replay, one thermometer and two radar questions narrow 189 stops to 89. Tap a note on the clue board to revisit its pin on the map. Select any screenshot above for the full-size view.
 
 ## Install and play
 
