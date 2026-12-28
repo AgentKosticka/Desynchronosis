@@ -4,6 +4,7 @@ import {
   remainingFraction,
   spatialTest,
 } from "./area.mjs";
+import { zoneRing, zoneSpan } from "./geometry.mjs";
 import { compatible } from "./investigate.mjs";
 import { distance } from "./geo.mjs";
 
@@ -39,6 +40,7 @@ export function createMask(map) {
       const signature = JSON.stringify([
         enabled,
         next.zone,
+        next.shape,
         next.area,
         next.rules,
         next.rules ? models.map(([, q]) => [q.id, q.answer]) : next.history,
@@ -151,12 +153,31 @@ function shade(
   }
   const zones = new Path2D();
   let covered = false;
+  function trace(path, ring) {
+    ring.forEach((p, i) => {
+      const pt = projected(p);
+      if (i) path.lineTo(pt.x, pt.y);
+      else path.moveTo(pt.x, pt.y);
+    });
+    path.closePath();
+  }
+  const boundary = new Path2D();
+  for (const poly of state.polygons || [])
+    for (const ring of poly) trace(boundary, ring);
   if (overview) {
-    disk(zones, overview.center, overview.radius);
+    if (!state.polygons) disk(zones, overview.center, overview.radius);
     covered = true;
   } else
     for (let i = 0; i < board.length; i++) {
-      if (valid[i] && disk(zones, board[i], zone)) covered = true;
+      if (
+        !valid[i] ||
+        distance(board[i], middle) > zoneSpan(state) + unit * w * 1.5
+      )
+        continue;
+      if (state.shape && state.shape !== "circle") {
+        trace(zones, zoneRing(board[i], state));
+        covered = true;
+      } else if (disk(zones, board[i], zone)) covered = true;
     }
   function draw(contour) {
     if (mask.retired) return;
@@ -177,7 +198,8 @@ function shade(
     ctx.lineWidth = 0.85;
     ctx.stroke();
     if (!covered) return;
-    ctx.clip(zones);
+    if (state.polygons) ctx.clip(boundary, "evenodd");
+    if (!overview || !state.polygons) ctx.clip(zones);
     for (const [, q] of questions) {
       if (q.k < 40 || q.k > 49 || !["Yes", "No"].includes(q.answer)) continue;
       const ring = new Path2D();

@@ -40,13 +40,14 @@ export function setup(s, d, now) {
       validPoint(d.area?.center) &&
       Number.isFinite(d.area.radius) &&
       d.area.radius > 0 &&
-      d.area.radius <= 50000
+      d.area.radius <= 21000000
         ? { center: d.area.center, radius: d.area.radius }
         : null,
     size: d.size,
     cycles: [1, 2, 3].includes(d.cycles) ? d.cycles : 1,
     turn: 0,
-    zone: d.size === 3 ? 800 : 400,
+    zone: d.zone ?? (d.size === 3 ? 800 : 400),
+    shape: d.shape || "circle",
     expiry: now + 7 * 86400000,
     hand: [],
     offer: [],
@@ -516,6 +517,7 @@ export function view(s, me, now, board) {
         "cycles",
         "turn",
         "zone",
+        "shape",
         "expiry",
         "phase",
         "round",

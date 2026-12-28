@@ -214,9 +214,9 @@ function sizes(values, size) {
     "</div>"
   );
 }
-function printed(c, size) {
+function printed(c, size, zone) {
   if (names.includes(c)) {
-    const info = curse(c, size);
+    const info = curse(c, size, zone);
     return (
       '<div class="printed spell">' +
       icon("curse") +
@@ -261,7 +261,7 @@ export function cardRow(id, label, cards) {
   </div>`;
 }
 
-export function gallery(size, id = "catalog") {
+export function gallery(size, id = "catalog", zone) {
   const list = [
     times[0],
     powers[0],
@@ -274,7 +274,7 @@ export function gallery(size, id = "catalog") {
     id,
     "Hider deck",
     list.map((c) =>
-      `<div class="sleeve">${printed(c, size)}
+      `<div class="sleeve">${printed(c, size, zone)}
         <small>${counts[c]} of 100 · ${counts[c]}% on the first draw</small>
       </div>`,
     ),
@@ -283,7 +283,7 @@ export function gallery(size, id = "catalog") {
 function deck(s, hide) {
   const card = (c, i, offer) =>
     '<div class="sleeve">' +
-    printed(c, s.size) +
+    printed(c, s.size, s.zone) +
     '<div class="actions">' +
     (offer
       ? button("keep", "Keep", i)
@@ -321,7 +321,7 @@ function deck(s, hide) {
   }
   return (
     html +
-    (hide && s.phase === "Search" ? "" : gallery(s.size)) +
+    (hide && s.phase === "Search" ? "" : gallery(s.size, "catalog", s.zone)) +
     "<details " +
     (!hide || s.phase !== "Search" ? "open" : "") +
     "><summary>100 cards · first draw odds</summary>" +
@@ -337,7 +337,7 @@ function deck(s, hide) {
           " · " +
           counts[c] +
           "%</summary>" +
-          printed(c, s.size) +
+          printed(c, s.size, s.zone) +
           (names.includes(c) ? "<p>" + esc(curses[c]) + "</p>" : "") +
           "</details>",
       )
@@ -551,7 +551,7 @@ export async function ruleClick(op, v, s, send, render, pos, at) {
       card === "Duplicate" ? await choose(remaining, "Copy which card?") : null;
     if (card === "Duplicate" && !copy) return;
     const c = copy || card,
-      info = names.includes(c) ? curse(c, s.size) : null;
+      info = names.includes(c) ? curse(c, s.size, s.zone) : null;
     if (info && s.active.some((a) => a.block !== "none"))
       return notice("Clear the blocking curse first");
     if (info && [5, 16].includes(info.n) && s.end)

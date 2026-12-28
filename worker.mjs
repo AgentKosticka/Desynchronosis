@@ -1,5 +1,10 @@
 import { model, supported } from "./app/src/main/assets/investigate.mjs";
 import { deadline } from "./challenges.mjs";
+import {
+  validShape,
+  validPoint,
+  boundsFor,
+} from "./app/src/main/assets/geometry.mjs";
 import { questions, clue, distance } from "./app/src/main/assets/geo.mjs";
 import { setup, advance, action, view as ruleView } from "./rule-room.mjs";
 const headers = {
@@ -11,10 +16,15 @@ export default {
   async fetch(req, env) {
     if (
       req.method !== "POST" ||
-      Number(req.headers.get("Content-Length") || Infinity) > 100000
+      Number(req.headers.get("Content-Length") || Infinity) > 16_000_000
     )
-      return reply({ error: "POST only, max 100 KB" });
+      return reply({ error: "POST only, max 16 MB" });
     const data = await req.json().catch(() => null);
+    if (
+      data?.op !== "create" &&
+      Number(req.headers.get("Content-Length")) > 100000
+    )
+      return reply({ error: "Room action exceeds 100 KB" });
     if (
       !/^[A-F0-9]{10}$/.test(data?.code) ||
       !/^[-a-f0-9]{36}$/.test(data?.key)
@@ -31,7 +41,6 @@ function valid(stops) {
   return (
     Array.isArray(stops) &&
     stops.length >= 3 &&
-    stops.length <= 400 &&
     stops.every(
       (p) =>
         Array.isArray(p) &&
@@ -104,13 +113,36 @@ export class Room {
       if (s && s.expiry <= now) {
         await this.db.deleteAll();
         s = null;
+        this.board = null;
       }
       const save = async () => {
         await this.db.setAlarm(
           s.rules ? deadline(s) : s.pending?.due || s.expiry,
         );
-        await this.db.put("game", s);
+        // Keep the immutable board out of ordinary game writes and small sync responses.
+        const { stops, polygons, ...game } = s;
+        if (!game.boardParts) {
+          const json = JSON.stringify({ stops, polygons });
+          game.boardParts = s.boardParts = Math.ceil(json.length / 30000);
+          for (let i = 0; i < game.boardParts; i++)
+            await this.db.put(
+              "board:" + i,
+              json.slice(i * 30000, (i + 1) * 30000),
+            );
+        }
+        await this.db.put("game", game);
       };
+      if (s?.boardParts) {
+        if (!this.board) {
+          const parts = await Promise.all(
+            Array.from({ length: s.boardParts }, (_, i) =>
+              this.db.get("board:" + i),
+            ),
+          );
+          this.board = JSON.parse(parts.join(""));
+        }
+        Object.assign(s, this.board);
+      }
       if (!s?.rules && s?.pending?.due <= now) {
         release(s, now);
         await save();
@@ -123,8 +155,38 @@ export class Room {
       const { op, key, name, k, a, b } = d;
       const fail = (error) => reply({ error });
       if (op === "create" && !s) {
-        if (!valid(d.stops)) return fail("Choose 3–400 stops");
+        if (!valid(d.stops)) return fail("Choose at least three valid stops");
+        if (
+          d.zone != null &&
+          (!Number.isFinite(d.zone) || d.zone < 1 || d.zone > 50000)
+        )
+          return fail("Choose a zone between 1 and 50,000 metres");
+        if (d.shape != null && !validShape(d.shape))
+          return fail("Invalid zone shape");
+        const polygons = d.polygons;
+        if (
+          polygons != null &&
+          !(
+            Array.isArray(polygons) &&
+            polygons.length &&
+            polygons.every(
+              (poly) =>
+                Array.isArray(poly) &&
+                poly.length &&
+                poly.every(
+                  (r) =>
+                    Array.isArray(r) && r.length >= 3 && r.every(validPoint),
+                ),
+            )
+          )
+        )
+          return fail("Invalid map boundary");
+        if (polygons) d.area = boundsFor(polygons.flat(2));
+        this.board = null;
         s = {
+          polygons,
+          shape: d.shape || "circle",
+          zone: d.zone || 250,
           stops: d.stops,
           players: [],
           phase: "Lobby",
@@ -137,7 +199,12 @@ export class Room {
         if (d.rules === true) {
           if (![1, 2, 3].includes(d.size)) return fail("Choose a game size");
           setup(s, d, now);
-        }
+        } else if (
+          validPoint(d.area?.center) &&
+          Number.isFinite(d.area.radius) &&
+          d.area.radius > 0
+        )
+          s.area = d.area;
       }
       if (!s) return fail("Room missing or expired");
       let me = s.players.findIndex((p) => p.key === key);
@@ -260,6 +327,7 @@ export class Room {
           now,
           d.board || op === "create" || op === "join",
         );
+        if (result.stops) result.polygons = s.polygons;
         if (Array.isArray(d.revisions)) {
           result.revisions = s.players.map((p) => p.revision || null);
           result.images = s.players.map((p, i) =>
@@ -383,13 +451,25 @@ export class Room {
       } else if (!["create", "join", "sync"].includes(op))
         return fail("Action unavailable • refresh and retry");
       if (op !== "sync") await save();
-      const { players, hand, target, offer, pile, stops, ...view } = s;
+      const {
+        players,
+        hand,
+        target,
+        offer,
+        pile,
+        stops,
+        polygons,
+        boardParts,
+        ...view
+      } = s;
       return reply({
         ...view,
         me,
         now,
         players: players.map((p) => p.name),
-        ...(d.board || op === "create" || op === "join" ? { stops } : {}),
+        ...(d.board || op === "create" || op === "join"
+          ? { stops, polygons }
+          : {}),
         ...(me === s.round ? { hand, target, offer, left: pile?.length } : {}),
       });
     });

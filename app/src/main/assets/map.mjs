@@ -1,3 +1,4 @@
+import { zoneRing, zoneSpan } from "./geometry.mjs";
 import { createMask } from "./mask.mjs";
 import { compatible, supported } from "./investigate.mjs";
 import { localModel } from "./atlas.mjs";
@@ -17,7 +18,12 @@ async function compile(s, stops, signature) {
     if (!supported(q.k) || ["Null", "Veto"].includes(q.answer)) continue;
     const m = await localModel(q, { ...s, stops });
     if (!m || m.empty) continue;
-    if (m.options && !m.options.includes(q.answer) && q.answer !== "Out of reach") continue;
+    if (
+      m.options &&
+      !m.options.includes(q.answer) &&
+      q.answer !== "Out of reach"
+    )
+      continue;
     list.push([m, q]);
   }
   if (version !== signature) return;
@@ -72,11 +78,20 @@ export function paint(stops, s) {
     dots = L.layerGroup().addTo(map);
     routes = L.layerGroup().addTo(map);
     addControls();
-    map.on("zoomend", stations);
-    map.on("dragstart zoomstart", () => { fitOnLoad = false; });
+    map.on("moveend", stations);
+    map.on("dragstart zoomstart", () => {
+      fitOnLoad = false;
+    });
   }
   map.invalidateSize();
   points.clearLayers();
+  if (s.polygons)
+    L.polygon(s.polygons, {
+      color: "#192637",
+      weight: 2,
+      fill: false,
+      interactive: false,
+    }).addTo(points);
   routes.clearLayers();
   if (you && !s.localGPS) {
     you.remove();
@@ -107,13 +122,18 @@ export function paint(stops, s) {
           interactive: false,
         }).addTo(routes);
       }
-      playerPin(s, Number(member), route.at(-1), "Last shared seeker pin").addTo(routes);
+      playerPin(
+        s,
+        Number(member),
+        route.at(-1),
+        "Last shared seeker pin",
+      ).addTo(routes);
     }
   }
   let left = 0;
   possible = stops.map((p, i) => {
     const ok = s.rules
-      ? compiled.every(([m, q]) => compatible(m, q, p, s.zone))
+      ? compiled.every(([m, q]) => compatible(m, q, p, zoneSpan(s)))
       : s.history.every((q) => clue(stops, q, i) === q.answer);
     if (ok) left++;
     return ok;
@@ -137,7 +157,9 @@ export function paint(stops, s) {
   stats.replaceChildren(count);
   if (s.rules && s.history.length) {
     const mapped = document.createElement("span");
-    mapped.textContent = compiled.length + (compiled.length === 1 ? " mapped clue" : " mapped clues");
+    mapped.textContent =
+      compiled.length +
+      (compiled.length === 1 ? " mapped clue" : " mapped clues");
     stats.append(mapped);
   }
   return left;
@@ -151,25 +173,43 @@ export function showClue(q) {
   const cat = book[q.k].cat;
   const drawing = L.featureGroup().addTo(map);
   const ink = { color: "#1d2c3e", weight: 3, interactive: false };
-  const point = (p) => L.circleMarker(p, {
-    ...ink, radius: 7, fillColor: "white", fillOpacity: 1,
-  }).addTo(drawing);
+  const point = (p) =>
+    L.circleMarker(p, {
+      ...ink,
+      radius: 7,
+      fillColor: "white",
+      fillOpacity: 1,
+    }).addTo(drawing);
   if (cat === "Radar") {
-    L.circle(q.point, { ...ink, radius: q.meters, fillOpacity: 0.06, dashArray: "6 4" })
-      .addTo(drawing);
+    L.circle(q.point, {
+      ...ink,
+      radius: q.meters,
+      fillOpacity: 0.06,
+      dashArray: "6 4",
+    }).addTo(drawing);
   } else if (q.to) {
     L.polyline([q.point, q.to], { ...ink, weight: 5 }).addTo(drawing);
-    L.polyline([q.point, q.to], { ...ink, color: "#ffbf40", dashArray: "6 5" })
-      .addTo(drawing);
+    L.polyline([q.point, q.to], {
+      ...ink,
+      color: "#ffbf40",
+      dashArray: "6 5",
+    }).addTo(drawing);
     point(q.to);
   }
   point(q.point);
   map.fitBounds(drawing.getBounds(), {
-    paddingTopLeft: [55, 94], paddingBottomRight: [65, 30], maxZoom: 15, animate: false,
+    paddingTopLeft: [55, 94],
+    paddingBottomRight: [65, 30],
+    maxZoom: 15,
+    animate: false,
   });
   const text = document.createElement("b");
   text.textContent = cat + " · " + clueTitle(q) + " · " + q.answer;
-  const popup = L.popup({ className: "clueTag", maxWidth: 198, offset: [0, -6] })
+  const popup = L.popup({
+    className: "clueTag",
+    maxWidth: 198,
+    offset: [0, -6],
+  })
     .setContent(text)
     .setLatLng(q.point)
     .openOn(map);
@@ -215,17 +255,39 @@ function stations() {
   if (!dots) return;
   dots.clearLayers();
   const groups = [];
+  const cells = new Map();
+  const viewport = map.getBounds().pad(0.35);
   const gap = map.getZoom() >= 16 ? 0 : map.getZoom() >= 14 ? 14 : 28;
   board.forEach((p, i) => {
     const target = state.me === state.round && i === state.target;
-    if (!possible[i] && !target) return;
+    if (
+      (!possible[i] && !target) ||
+      (!target && !viewport.contains([p[0], p[1]]))
+    )
+      return;
     const pt = map.project(p.slice(0, 2));
-    const group =
-      !target &&
-      gap &&
-      groups.find((g) => !g.target && g.pt.distanceTo(pt) < gap);
-    if (group) group.ids.push(i);
-    else groups.push({ pt, target, ids: [i] });
+    if (target || !gap) {
+      groups.push({ pt, target, ids: [i] });
+      return;
+    }
+    // Count only nearby clusters. Scanning every group for each stop scales poorly on national boards.
+    const x = Math.floor(pt.x / gap),
+      y = Math.floor(pt.y / gap);
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++) {
+        const group = cells
+          .get(x + dx + "," + (y + dy))
+          ?.find((g) => g.pt.distanceTo(pt) < gap);
+        if (group) {
+          group.ids.push(i);
+          return;
+        }
+      }
+    const group = { pt, target, ids: [i] },
+      key = x + "," + y;
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(group);
+    groups.push(group);
   });
   for (const { ids, target } of groups) {
     const p = board[ids[0]],
@@ -247,12 +309,22 @@ function stations() {
     }
     if (target) {
       // Only the hider receives a target. This pin is their chosen station, never a GPS fix.
-      playerPin(state, state.me, ll, "Private stop · " + p[2], true).addTo(dots);
-      L.circle(ll, {
-        radius: state.zone || 250,
-        color: "#e02730",
-        interactive: false,
-      }).addTo(dots);
+      const pin = playerPin(
+        state,
+        state.me,
+        ll,
+        "Private stop · " + p[2],
+        true,
+      ).addTo(dots);
+      const options = { color: "#e02730", interactive: false };
+      const zone = (
+        state.shape && state.shape !== "circle"
+          ? L.polygon(zoneRing(ll, state), options)
+          : L.circle(ll, { ...options, radius: state.zone || 250 })
+      ).addTo(dots);
+      pin.on("click", () =>
+        map.fitBounds(zone.getBounds(), { padding: [35, 35], maxZoom: 19 }),
+      );
       continue;
     }
     const label = document.createElement("b");
@@ -293,7 +365,11 @@ function addControls() {
     layers.onclick = () => {
       highlight?.popup.remove();
       clean = !clean;
-      name(layers, clean ? "pins" : "hidePins", clean ? "Show pins" : "Hide pins");
+      name(
+        layers,
+        clean ? "pins" : "hidePins",
+        clean ? "Show pins" : "Hide pins",
+      );
       for (const layer of [dots, routes])
         if (clean) layer.remove();
         else layer.addTo(map);

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "test": "node deck.test.mjs && node transit.test.mjs && node rules.test.mjs && node worker.test.mjs && node challenge.test.mjs && node investigation.test.mjs && node area.test.mjs",
+    "test": "node deck.test.mjs && node transit.test.mjs && node rules.test.mjs && node worker.test.mjs && node challenge.test.mjs && node investigation.test.mjs && node area.test.mjs && node boards.test.mjs",
     "live": "node test.mjs"
   },
   "keywords": [],

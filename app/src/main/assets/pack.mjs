@@ -41,12 +41,12 @@ export function bonus(hand, size) {
     Math.max(0, ...values) * hand.filter((c) => c === "Duplicate").length
   );
 }
-export function curse(c, size) {
+export function curse(c, size, zone) {
   const n = names.indexOf(c),
     i = size - 1,
     m = [20, 40, 60][i],
     b = [30, 45, 60][i],
-    z = [400, 400, 800][i];
+    z = zone ?? [400, 400, 800][i];
   const [cost, effect, block = "none", drop = 0] = [
     [
       "Photograph a car",

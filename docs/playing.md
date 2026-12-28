@@ -1,14 +1,23 @@
 # Playing Desynchronosis
 
+## Choose the playing area
+
+1. Choose **Host a game** and a game size. Size controls stop eligibility, questions and the hiding timer. The playing radius and station zones can be adjusted independently.
+2. Tap a center on the map, enter latitude and longitude, search for a stop or choose **Nearest playing transit stop near me**. The GPS lookup runs on your phone. The chosen center is shared with the room.
+3. Alternatively, select a Czech administrative boundary or tap corners to draw a border. Only stops inside the outline are eligible. The map clips station zones to that border. For a circular search, edge stops retain their full zones.
+4. Choose a circle, square, diamond, hexagon or draw a custom outline containing the station dot. The grid extends the entered distance in each direction from the center. Use **Preview zone** to check an example. Official play uses circles, rounded to 400 m for small and medium or 800 m for large. Quick defaults to 250 m.
+
+The investigation book has 58 questions for small games, 71 for medium and 80 for large. Small games have no Tentacles. Medium adds four and large adds another four. The thermometer options grow from two to three to four. Photo choices grow from six to fourteen to eighteen. Photo deadlines are 10, 10 and 20 minutes respectively.
+
 ## Game sheets and map settings
 
-Map → Map settings → Disable Swiss cheese map is on by default and saved on this phone. The opening circle uses the board radius plus the hiding zone allowance so edge stations remain playable. Imported boards use the station centroid and farthest stop plus the allowance. Hatching follows answered spatial clues. Individual stop zones appear when fewer than 10 candidate stops or less than 10% of the original circle remains. The area estimate samples the board independently of zoom and uses extra samples near 10%. Turning the setting off shows station zones immediately. It never changes station eligibility or GPS rules.
+Map → Map settings → Keep the area between stops open is on by default and saved on this phone. The opening circle uses the board radius plus the hiding zone allowance so edge stations remain playable. Imported boards use the station centroid and farthest stop plus the allowance. Hatching follows answered spatial clues. Individual stop zones appear when fewer than 10 candidate stops or less than 10% of the original circle remains. The area estimate samples the board independently of zoom and uses extra samples near 10%. Turning the setting off shows station zones immediately. It never changes station eligibility or GPS rules.
 
 Card choices, confirmations, destination selection, challenge entries, photo previews and stop imports use in-game sheets. Android still controls access to selected files and photos, permissions and the keyboard. Paste GTFS rows directly in the import sheet to skip the file browser.
 
 ## Search map
 
-Hatching starts outside the union of eligible station zones. It narrows as spatial clues arrive. The 400 m or 800 m zone can overlap clear land even when the station itself is in the hatching. Zoom into a numbered group to see its stops. Expand opens a full-screen map. Fit stops centers remaining candidates and Hide pins clears markers and trails.
+Hatching starts outside the union of eligible station zones. It narrows as spatial clues arrive. The selected hiding zone can overlap clear land even when the station itself is in the hatching. Zoom into a numbered group to see its stops. Expand opens a full-screen map. Fit stops centers remaining candidates and Hide pins clears markers and trails.
 
 Rulebook Crew lets each team choose or remove an optional shared portrait. The app redraws it as a 96 px square JPEG. Only the last 64 explicitly shared seeker positions per team appear on the trail. Lines connect shared pins and do not represent actual journeys. Trails reset on capture. Portraits persist until removed or room expiry.
 
@@ -28,9 +37,10 @@ The hider can send a suggested answer early. At the deadline the server publishe
 
 Grey hatching estimates excluded areas from released clues. Czech boards use approximate boundaries, landmarks and transit geometry. Coverage varies and street shading is limited to boards up to 10 km in radius. London and imported boards use GPS and station data only. Photos are never classified.
 
-The extracted JSON database in assets/geo is available in the APK under [ODbL 1.0](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors via [Geofabrik](https://download.geofabrik.de/europe/czech-republic.html). Metro data comes from [Spojenka](https://www.spojenka.cz/jrdata). Rebuild with Python, osmium and shapely.
+The extracted JSON database in assets/geo and assets/borders is available in the APK under [ODbL 1.0](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors via [Geofabrik](https://download.geofabrik.de/europe/czech-republic.html). Metro data comes from [Spojenka](https://www.spojenka.cz/jrdata). Rebuild with Python, osmium and shapely.
 
 ```
+python build-borders.py
 python make-atlas.py czech.osm.pbf
 python make-lines.py gtfs.tmp
 python tile-atlas.py
@@ -58,9 +68,9 @@ Rulebook questions share seeker pins with the room. Submitted photos are re-enco
 
 ## Quick mode • original short game
 
-1. Select a Czech city or search by town or stop. Alternatively use the London practice board or import a transit agency's extracted GTFS stops.txt. Use a curated file for your game area. Stations take priority over their child platforms. The host shares up to 400 stops with the room. Large feeds use the nearest 400 after a GPS fix. Keep files under 15 MB and boards under 55 KB.
+1. Select a Czech city or search by town or stop. Alternatively use the London practice board or import a transit agency's extracted GTFS stops.txt. Use a curated file for your game area. Stations take priority over their child platforms. All eligible stops are shared. Imports accept files up to 15 MB. The serialized room creation request must fit in 16 MB.
 2. Share the ten-character room code with 1–7 friends. Everyone must join before the host starts. Play in join order. Disconnect forgets your seat. Reopening the app normally restores it.
-3. The hider travels while everyone waits. Lock within 150 m of the nearest stop with GPS accuracy of 60 m or better. Stay within 250 m in publicly accessible places. The app warns of drift while visible. Use agreed boundaries and resolve GPS inaccuracies together.
+3. The hider travels while everyone waits. Lock within 150 m of the nearest stop with GPS accuracy of 60 m or better. Stay in the selected zone (250 m by default) in publicly accessible places. The app warns of drift while visible. Use agreed boundaries and resolve GPS inaccuracies together.
 4. Seekers travel together. Ask from a stop. For hotter / colder mark a starting stop and move to another at least 300 m away. A distance change under 75 m counts as level. Clues use stop centers. Name parity compares even or odd string lengths. Gray hatching estimates excluded areas on a grid. Green stops satisfy every clue including name parity.
 5. The hider can answer early. After 60 seconds the room releases the answer even if the hider is offline. Clients refresh every four seconds. The usual cooldown is 30 seconds. Each round allows 30 clues.
 6. Start with two cards. Keep one of three after hotter / colder or 500 m checks, one of two otherwise. The next answer replaces unused choices. The guide under Deck explains each card. Only Express can be played during a request. Rush hour burns the last remaining card in hand order after removing itself. Each round starts with a fresh 41-card pile that refills on exhaustion.
@@ -68,7 +78,6 @@ Rulebook questions share seeker pins with the room. Submitted photos are re-enco
 
 ## Czech maps and card odds
 
-The bundled [Spojenka national GTFS](https://www.spojenka.cz/jrdata) snapshot contains 38,526 geolocated stop groups. Small includes every indexed group within 3 km. Medium includes rail, metro, tram and stops with three or more bus or trolleybus route IDs within 10 km. Large includes rail, metro and hubs with eight or more bus or trolleybus route IDs within 50 km. These are game thresholds. The setup screen shows the reduced radius when there are over 400 matches. Missing coordinates and replacement-only services are excluded. The bounding box can include cross-border services. This snapshot does not indicate current service. Refresh with python czech.py path/to/feed.zip before building.
+The bundled [Spojenka national GTFS](https://www.spojenka.cz/jrdata) snapshot contains 38,526 geolocated stop groups. Small includes every indexed group within 3 km. Medium includes rail, metro, tram and stops with three or more bus or trolleybus route IDs within 10 km. Large includes rail, metro and hubs with eight or more bus or trolleybus route IDs within 50 km. These are game thresholds. These default radii are editable. A larger stop count never shrinks the radius. Missing coordinates and replacement-only services are excluded. The bounding box can include cross-border services. This snapshot does not indicate current service. Refresh with python czech.py path/to/feed.zip before building.
 
 Swipe the hand or offer to compare cards. The compact guide lists first-draw probabilities. The server draws uniformly from remaining copies. The Quick mode 41-card starting pile has 17 time bonuses, 9 powers and 15 curses. Odds change after every draw.
-

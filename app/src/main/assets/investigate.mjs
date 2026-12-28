@@ -1,3 +1,4 @@
+import { borderTest, zoneSpan } from "./geometry.mjs";
 import { distance } from "./geo.mjs";
 const poi = {
   0: 0,
@@ -174,9 +175,12 @@ export async function model(q, s, load, fix) {
     center[1] > 18.9
   )
     return null;
+  const within = s.polygons
+    ? borderTest(s.polygons)
+    : (p) => distance(center, p) <= radius;
   const scope = fix
     ? [point, fix].map((p) => ({ center: p, radius: 1500 }))
-    : [{ center, radius: radius + s.zone + 1500 }];
+    : [{ center, radius: radius + zoneSpan(s) + 1500 }];
   if (k in levels) {
     const level = levels[k];
     const areas =
@@ -226,7 +230,7 @@ export async function model(q, s, load, fix) {
     features = (await load("p" + poi[k])).filter(
       (p) =>
         Math.abs(p[0] - center[0]) < radius / 110000 &&
-        distance(center, p) <= radius &&
+        within(p) &&
         (!tentacle || distance(p, point) <= reach),
     );
   }

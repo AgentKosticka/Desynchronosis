@@ -1,3 +1,4 @@
+import { borderTest, boundsFor } from "./geometry.mjs";
 import data from "./cz.mjs";
 import { distance } from "./geo.mjs";
 const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -7,22 +8,40 @@ export function findStops(term) {
   if (q.length < 2) return [];
   const hits = [];
   for (let i = 0; i < names.length && hits.length < 30; i++)
-    if (names[i].startsWith(q)) hits.push(data[i]);
+    if (names[i].includes(q)) hits.push(data[i]);
   return hits;
 }
-export function board(center, level) {
-  const radius = [0, 3000, 10000, 50000][level];
-  const list = [];
-  for (const p of data) {
-    if (p[3] < level || Math.abs(center[0] - p[0]) > radius / 110000) continue;
-    const d = distance(center, p);
-    if (d <= radius) list.push({ d, p });
+export function nearest(p, level, source = data) {
+  let best,
+    min = Infinity;
+  for (const stop of source) {
+    if (stop[3] < level) continue;
+    const d = distance(p, stop);
+    if (d < min) {
+      best = stop;
+      min = d;
+    }
   }
-  list.sort((a, b) => a.d - b.d);
-  const edge = list.length > 400 ? list[400].d : Infinity;
+  return best;
+}
+export function board(
+  center,
+  level,
+  radius = [0, 3000, 10000, 50000][level],
+  source = data,
+) {
+  const stops = source
+    .filter((p) => !(p[3] < level) && distance(center, p) <= radius)
+    .map((p) => p.slice(0, 3));
+  return { stops, center, radius };
+}
+export function enclosed(polygons, level, source = data) {
+  const test = borderTest(polygons);
   return {
-    stops: list.filter((row) => row.d < edge).map((row) => row.p.slice(0, 3)),
-    radius: Math.min(radius, edge),
-    limited: list.length > 400,
+    ...boundsFor(polygons.flat(2)),
+    polygons,
+    stops: source
+      .filter((p) => !(p[3] < level) && test(p))
+      .map((p) => p.slice(0, 3)),
   };
 }

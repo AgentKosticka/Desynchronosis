@@ -126,39 +126,80 @@
         <option>3</option>
       </select></label
     >
-    <small id="duration"></small><label for="center">Map center</label>
-    <select id="center">
-      <option value="50.08,14.43">Praha • Muzeum</option>
-      <option value="49.195,16.608">Brno</option>
-      <option value="49.83,18.29">Ostrava</option>
-      <option value="49.747,13.377">Plzeň</option>
-      <option value="49.594,17.251">Olomouc</option>
-      <option value="48.974,14.474">České Budějovice</option>
-      <option value="search">Find a Czech stop…</option>
-      <option value="london">London practice</option>
-    </select>
-    <div hidden id="lookup">
-      <label for="term">Town or stop</label>
-      <input id="term" placeholder="Search, e.g. Liberec" />
-      <select id="hits" aria-label="Matching stops"></select>
-    </div>
-    <label for="size">Map size</label
-    ><select id="size" aria-label="Map size">
-      <option value="1">Small • 3 km</option>
-      <option value="2">Medium • 10 km</option>
-      <option value="3">Large • 50 km</option>
-    </select>
+    <small id="duration"></small>
+    <label for="size">Game size</label>
+    <select id="size"><option value="1">Small</option><option value="2">Medium</option><option value="3">Large</option></select>
     <small id="criteria"></small>
-    <p id="board"></p>
+    <label for="center">Playing area</label>
+    <select id="center">
+      <option value="point">Choose a center and radius</option>
+      <option value="admin">Administrative border</option>
+      <option value="draw">Draw a border</option>
+      <option value="all" disabled>Entire imported network</option>
+      <option value="london">London practice network</option>
+    </select>
+    <div id="pointTools">
+      <button id="near" class="wide">Nearest playing transit stop near me</button>
+      <label for="term">Find a transit stop</label>
+      <input id="term" placeholder="Type a town or stop" autocomplete="off">
+      <div id="stopResults"></div>
+      <label for="coords">Or tap the map or enter coordinates</label>
+      <div class="actions"><input id="coords" placeholder="Latitude, longitude"><button id="setCoords">Set</button></div>
+      <label for="radius">Playing radius in km</label>
+      <input id="radius" type="number" step="any" min="0.001" value="3" inputmode="decimal">
+    </div>
+    <div id="adminTools" hidden>
+      <label for="level">Boundary type</label>
+      <select id="level">
+        <option value="">All boundaries</option>
+        <option value="8">City or municipality · obec</option>
+        <option value="9">City district · městská část</option>
+        <option value="5">District · okres</option>
+        <option value="4">Region · kraj</option>
+        <option value="6">Administrative district · ORP</option>
+        <option value="2">Country</option>
+        <option value="7">Local administrative area · POÚ</option>
+        <option value="10">Local division</option>
+      </select>
+      <label for="territory">Find a boundary</label>
+      <input id="territory" placeholder="Search by name" autocomplete="off">
+      <div id="areas"></div>
+    </div>
+    <div id="drawTools" hidden>
+      <small>Tap at least three corners in order. The last corner connects to the first.</small>
+      <div class="actions"><button id="undo">Undo corner</button><button id="clearCorners">Clear</button></div>
+    </div>
+    <div id="planner" aria-label="Playing area preview"></div>
+    <small id="chosenArea" aria-live="polite"></small>
+    <label for="shape">Hiding zone at each stop</label>
+    <select id="shape">
+      <option value="circle">Circle</option><option value="square">Square</option>
+      <option value="custom">Draw a custom zone</option>
+      <option value="diamond">Diamond</option><option value="hexagon">Hexagon</option>
+    </select>
+    <div id="customZone" hidden>
+      <small>Tap corners around the station dot in order. North is up. This shape repeats at every stop.</small>
+      <svg id="zoneGrid" viewBox="0 0 200 200" aria-label="Custom hiding zone grid">
+        <path stroke="#8195a3" stroke-width="1" stroke-dasharray="3 3" d="M0 100H200M100 0V200"/>
+        <polygon id="zoneOutline" fill="#d51c3333" stroke="#d51c33" stroke-width="2"/>
+        <circle cx="100" cy="100" r="5" fill="#1d2c3e"/>
+      </svg>
+      <div class="actions"><button id="backZone">Undo corner</button><button id="resetZone">Clear</button></div>
+    </div>
+    <label id="zoneLabel" for="zoneSize">Radius in metres</label>
+    <input id="zoneSize" type="number" inputmode="numeric" min="1" max="50000" value="400">
+    <small id="zoneHelp"></small>
+    <button id="zoomZone" hidden>Preview zone</button>
+    <button id="defaults">Restore size defaults</button>
+    <p id="board" aria-live="polite"></p>
     <details>
       <summary>Use your own transit stops</summary>
       <small
         >Czech boards use Spojenka station groups. Import a GTFS stops.txt file
-        for another network. For more than 400 stops, allow GPS to choose the
-        nearest 400.</small
-      >
+        for another network. Use every stop or filter the import by a border or radius.</small>
       <button class="file" id="file">Import stops.txt</button>
     </details>
+    <button id="useCzech" hidden>Return to Czech transit stops</button>
     <button class="go wide" id="create" disabled>Create room</button>
   </div>
   <aside>
@@ -199,6 +240,8 @@
         Pick a category to see its questions. Each answer gives the hider a
         draw. Repeats cost another draw for every previous use.
       </p>
+      <label for="guideSize">Game size</label><select id="guideSize"><option value="1">Small</option><option value="2">Medium</option><option value="3">Large</option></select>
+      <small id="available"></small>
       <div id="families"></div>
       <div id="browse"></div>
     </details>

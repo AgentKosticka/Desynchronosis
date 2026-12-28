@@ -120,7 +120,7 @@ export function challengePanel(s, hide) {
   for (const a of s.active) {
     const n = names.indexOf(a.card),
       b = (task, label) => button("challenge", a.id + "_" + task, label);
-    let body = "<p>" + escape(curse(a.card, s.size).effect) + "</p>";
+    let body = "<p>" + escape(curse(a.card, s.size, s.zone).effect) + "</p>";
     if (a.block !== "none")
       body +=
         "<b>" +

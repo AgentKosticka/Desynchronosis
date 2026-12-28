@@ -1386,3 +1386,14 @@ textarea.filePreview {
   font-weight: 700;
   color: var(--ink);
 }
+#planner { height:clamp(235px,36dvh,370px); margin:14px 0; background:#d8e2e8; }
+#planner .leaflet-control-attribution {font-size:10px}
+#near {margin-top:10px;}
+#coords {min-width:0;}
+#stopResults,#areas {max-height:230px; overflow:auto; overscroll-behavior:contain; font-size:14px;}
+#stopResults button,#areas button {display:block;width:100%;margin:0;text-align:left;background:var(--paper);color:var(--ink);border-radius:0;border-bottom:2px solid white;}
+#chosenArea {font-weight:700;color:var(--ink);}
+#defaults {background:transparent;color:var(--ink);text-decoration:underline;padding:0;}
+#zoneGrid { display:block;width:min(100%,290px);margin:auto; touch-action:manipulation; background-color:#eef2f4;background-image:linear-gradient(#cbd5da 1px,transparent 1px),linear-gradient(90deg,#cbd5da 1px,transparent 1px);background-size:10% 10%;outline:2px solid #536576; }
+#zoomZone {margin-right:12px;}
+#zoomZone + #defaults {font-size:13px;}

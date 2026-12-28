@@ -15,7 +15,9 @@ $("invite").oninput = ({ target }) => {
   const normalize = (s) => s.toUpperCase().replace(/[\s-]/g, "");
   const value = normalize(target.value);
   if (value !== target.value) {
-    const caret = normalize(target.value.slice(0, target.selectionStart)).length;
+    const caret = normalize(
+      target.value.slice(0, target.selectionStart),
+    ).length;
     target.value = value;
     target.setSelectionRange(caret, caret);
   }
@@ -23,9 +25,12 @@ $("invite").oninput = ({ target }) => {
 const labels = {
   mode: "Game rules",
   cycles: "Hiding turns per team",
-  center: "Map center",
+  center: "Playing area",
+  level: "Boundary type",
+  shape: "Hiding zone",
+  guideSize: "Game size",
   hits: "Matching stops",
-  size: "Map size",
+  size: "Game size",
   item: "Investigation book",
   topic: "Choose a question",
   q: "Choose a question",
@@ -148,15 +153,34 @@ new MutationObserver((records) => {
 });
 refresh();
 
+const guideSize = () => Number($("guideSize").value);
+$("guideSize").onchange = () => browse(0);
+$("size").addEventListener("change", () => {
+  $("guideSize").value = $("size").value;
+  browse(0);
+});
 function browse(k) {
   const q = book[k];
-  $("families").innerHTML = questionMenu({ size: 3, history: [] }, k, "topic");
+  $("available").textContent =
+    book.filter((item) => item.level <= guideSize()).length +
+    " questions · " +
+    (guideSize() === 3 ? 20 : 10) +
+    " min for photos · 5 min for other answers";
+  $("families").innerHTML = questionMenu(
+    { size: guideSize(), history: [] },
+    k,
+    "topic",
+  );
   const level = document.createElement("small");
-  level.textContent = ["", "All sizes", "Medium and large", "Large only"][q.level];
+  level.textContent = ["", "All sizes", "Medium and large", "Large only"][
+    q.level
+  ];
   const help = document.createElement("p");
-  help.textContent = q.help || (q.cat === "Radar"
-    ? "Ask whether the hider is within this radius of your pin."
-    : "Move the selected distance, then share your end pin.");
+  help.textContent =
+    q.help ||
+    (q.cat === "Radar"
+      ? "Ask whether the hider is within this radius of your pin."
+      : "Move the selected distance, then share your end pin.");
   $("browse").replaceChildren(level, help);
 }
 $("families").onclick = (e) => {
@@ -164,9 +188,15 @@ $("families").onclick = (e) => {
   const b = e.target.closest("[data-do]");
   if (!b) return;
   const category = b.dataset.do === "rules:category";
-  browse(category ? firstQuestion(b.dataset.value, 3) : Number(b.dataset.value));
+  browse(
+    category
+      ? firstQuestion(b.dataset.value, guideSize())
+      : Number(b.dataset.value),
+  );
   const group = category ? ".families" : ".tiles";
-  $("families").querySelector(group + " [aria-pressed=true]")?.focus({ preventScroll: true });
+  $("families")
+    .querySelector(group + " [aria-pressed=true]")
+    ?.focus({ preventScroll: true });
   if (!category) $("browse").scrollIntoView({ block: "nearest" });
 };
 $("families").onchange = (e) => {
