@@ -8,7 +8,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.*;
 import android.view.*;
-import java.util.Map;
 
 public class Main extends Activity implements LocationListener, SensorEventListener {
     boolean counting;
@@ -47,7 +46,8 @@ public class Main extends Activity implements LocationListener, SensorEventListe
         gps=getSystemService(LocationManager.class);
         web=new WebView(this);
         android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
-        frame.setBackgroundColor(0xff1d2c3e);
+        // Let the launch artwork show until the local page paints its opaque background.
+        web.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         frame.addView(web);
         setContentView(frame);
         frame.setOnApplyWindowInsetsListener((v,i)->{
@@ -70,7 +70,13 @@ public class Main extends Activity implements LocationListener, SensorEventListe
                 Uri u=r.getUrl();
                 if(!"appassets.androidplatform.net".equals(u.getHost()))return null;
                 String path=u.getPath().substring(1);
-                String mime=path.endsWith(".json")?"application/json":path.endsWith(".woff2")?"font/woff2":path.endsWith(".png")?"image/png":path.endsWith(".html")?"text/html":path.endsWith(".css")?"text/css":"application/javascript";
+                String mime = path.endsWith(".json") ? "application/json"
+                    : path.endsWith(".woff2") ? "font/woff2"
+                    : path.endsWith(".png") ? "image/png"
+                    : path.endsWith(".svg") ? "image/svg+xml"
+                    : path.endsWith(".html") ? "text/html"
+                    : path.endsWith(".css") ? "text/css"
+                    : "application/javascript";
                 try{return new WebResourceResponse(mime,"UTF-8",getAssets().open(path));}
                 catch(Exception e){return new WebResourceResponse("text/plain","UTF-8",404,"Missing",java.util.Collections.emptyMap(),null);}
             }
@@ -102,6 +108,9 @@ public class Main extends Activity implements LocationListener, SensorEventListe
         web.evaluateJavascript("(()=>{const d=document.querySelector('dialog[open]');if(d){d.close();return true}const big=document.querySelector('#map.expanded .mapTools button');if(big){big.click();return true}const g=document.getElementById('game');if(g&&!g.hidden&&g.dataset.page!=='Map'){document.querySelector('#tabs button').click();return true}return false})()",
             handled->{if(!"true".equals(handled))moveTaskToBack(true);});
     }
+    // Android 13+ calls the OnBackInvokedDispatcher registered in onCreate.
+    // Android 8–12 still need this fallback to close the same map and sheets.
+    @android.annotation.SuppressLint("GestureBackNavigation")
     @Override public void onBackPressed(){
         back();
     }
@@ -126,7 +135,8 @@ public class Main extends Activity implements LocationListener, SensorEventListe
                 startForegroundService(i.putExtra("code",code).putExtra("key",key).putExtra("turn",turn));
                 lastWatch=id;
                 String permission="android.permission.POST_NOTIFICATIONS";
-                if(!asked && android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(permission)!=0){
+                if(!asked && android.os.Build.VERSION.SDK_INT>=33 &&
+                   checkSelfPermission(permission)!=PackageManager.PERMISSION_GRANTED){
                     asked=true;
                     requestPermissions(new String[]{permission},4);
                 }

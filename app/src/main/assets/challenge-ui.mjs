@@ -1,11 +1,8 @@
 import { ask, choose, entry, destination, selectFile } from "./dialogs.mjs";
 import { names, curse } from "./pack.mjs";
 import { distance } from "./geo.mjs";
-const escape = (x) =>
-  String(x)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
+import { icon } from "./pictograms.mjs";
+import { esc as escape } from "./teams.mjs";
 const button = (op, v, label) =>
   '<button data-do="rules:' +
   op +
@@ -97,7 +94,8 @@ export function prepPanel(s) {
   if (!p) return "";
   const id = "draft" + p.since;
   return (
-    '<section class="task"><h2>' +
+    '<section class="task"><h2 class="curseTitle">' +
+    icon("curse") +
     escape(names[p.n]) +
     "</h2>" +
     (p.n === 23
@@ -118,7 +116,7 @@ export function timers(now) {
   }
 }
 export function challengePanel(s, hide) {
-  let html = hide ? "" : button("pin", "", "Share current pin with hider");
+  let html = "";
   for (const a of s.active) {
     const n = names.indexOf(a.card),
       b = (task, label) => button("challenge", a.id + "_" + task, label);
@@ -225,7 +223,8 @@ export function challengePanel(s, hide) {
       if (labels[n]) body += b("physical", labels[n]);
     }
     html +=
-      '<details class="task" open><summary>' +
+      '<details class="task" open><summary class="curseTitle">' +
+      icon("curse") +
       escape(a.card) +
       "</summary>" +
       body +

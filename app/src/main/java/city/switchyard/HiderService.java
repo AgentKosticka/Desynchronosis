@@ -30,7 +30,7 @@ public class HiderService extends Service implements LocationListener {
         NotificationManager nm=getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("round","Hider GPS",NotificationManager.IMPORTANCE_LOW));
         Notification n=new Notification.Builder(this,"round")
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(R.drawable.tram_mono)
             .setContentTitle("Desynchronosis · Hider GPS")
             .setContentText("Active this round. Tap to return to the game.")
             .setOngoing(true).setOnlyAlertOnce(true)

@@ -1,0 +1,23 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Match the 72-unit artwork in assets/logo.svg, leaving room for launcher masks. -->
+    <group android:translateX="18" android:translateY="18">
+        <path android:fillColor="#fffbef" android:pathData="
+            M24 6H48V9H42L36 13L42 17H36L30 13L36 9H24Z
+            M12 40V32Q12 18 27 16.75L45 15.25Q60 14 60 28V36Z"/>
+        <path android:fillColor="@color/ink" android:pathData="
+            M16 29.67Q16 23.67 22 23.17L34 22.17V34.17L16 35.67Z
+            M38 21.83L50 20.83Q56 20.33 56 26.33V32.33L38 33.83Z"/>
+        <path android:fillColor="#63788a" android:pathData="
+            M17 35.58L26 22.83L31 22.42L22 35.17Z
+            M39 33.75L48 21L50 20.83Q51.5 20.71 52.63 20.99L44 33.33Z"/>
+        <path android:fillColor="#ff393e" android:pathData="
+            M12 39L60 35V40Q60 46 52 52L36 65L20 52Q12 46 12 40Z"/>
+        <path android:fillColor="#c52230" android:pathData="M23 54.44L52 52L36 65Z"/>
+        <path android:fillColor="#fffbef" android:pathData="
+            M18.8 45.17a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0
+            M46.8 42.83a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0
+            M29 43.08L43 41.92V44.67L29 45.83Z M32 47.33L40 46.67V49.42L32 50.08Z"/>
+    </group>
+</vector>

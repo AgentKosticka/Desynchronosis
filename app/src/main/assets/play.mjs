@@ -1,5 +1,6 @@
-import { ask, choose } from "./dialogs.mjs";
+import { ask, choose, entry } from "./dialogs.mjs";
 import { supported } from "./investigate.mjs";
+import { localModel } from "./atlas.mjs";
 import {
   prepPanel,
   timers,
@@ -10,13 +11,10 @@ import {
 import { book, curses } from "./book.mjs";
 import manual from "./manual.mjs";
 import { times, powers, names, bonus, counts, curse, face } from "./pack.mjs";
-import { distance } from "./geo.mjs";
+import { clock, esc, leaderboard, lobby, roster } from "./teams.mjs";
+import { clueBoard, firstQuestion, questionMenu, reward } from "./question-menu.mjs";
+import { icon } from "./pictograms.mjs";
 const $ = (id) => document.getElementById(id);
-const esc = (x) =>
-  String(x)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
 const button = (op, label, v = "") =>
   '<button data-do="rules:' +
   op +
@@ -29,20 +27,7 @@ const metric = (m) =>
   m >= 1000
     ? Number((m / 1000).toFixed(3)) + " km"
     : Number(m.toFixed(3)) + " m";
-const categories = [
-  "Matching",
-  "Measuring",
-  "Thermometer",
-  "Radar",
-  "Tentacle",
-  "Photo",
-];
-let selected = "Matching",
-  current = 0;
-const clock = (t) =>
-  [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60]
-    .map((n) => String(n).padStart(2, "0"))
-    .join(":");
+let current = 0;
 export function time(s, now) {
   now = s.rest || now;
   timers(now);
@@ -57,18 +42,12 @@ export function time(s, now) {
     : s.phase === "Search"
       ? clock(Math.floor(elapsed / 1000))
       : "";
-  $("request").dataset.value = q ? book[q.k].cat : "";
-  $("request").textContent = q
-    ? book[q.k].cat +
-      " • " +
-      book[q.k].title +
-      " • " +
-      (!q.due
-        ? "Travelling"
-        : q.due <= now
-          ? "Clock paused · no reward"
-          : clock(Math.ceil((q.due - now) / 1000)))
-    : "";
+  if (q && !s.rest)
+    $("requestTime").textContent = !q.due
+      ? "Travelling"
+      : q.due <= now
+        ? "Paused · no draw"
+        : clock(Math.ceil((q.due - now) / 1000));
 }
 function library() {
   return (
@@ -86,94 +65,31 @@ function library() {
     "</details>"
   );
 }
-const symbols = {
-  Matching:
-    "M8 3a5 5 0 0 0-5 5c0 3 5 9 5 9s5-6 5-9a5 5 0 0 0-5-5ZM8 7v2M15 10a4 4 0 1 1 6 4l-4 5-3-4M3 21h18",
-  Measuring:
-    "M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3M19 9l3 3-3 3M9 19l3 3 3-3",
-  Radar: "M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12l8-9M11 12h2",
-  Thermometer: "M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0ZM12 9v9M18 5h3M18 9h2",
-  Tentacle:
-    "M4 20C19 19 9 4 18 5c5 1 0 7-1 3M4 16c10 0 3-13 13-14M10 19l2 2m1-5 2 1m0-5 2 1",
-  Photo: "M2 7h5l2-3h6l2 3h5v13H2ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z",
-};
-export function categoriesPanel(size, chosen) {
-  return (
-    '<div class="families">' +
-    Object.entries(symbols)
-      .filter(([c]) => c !== "Tentacle" || size > 1)
-      .map(([c, path]) => {
-        const q = book.find((x) => x.cat === c);
-        return (
-          '<button data-do="rules:category" data-value="' +
-          c +
-          '" aria-pressed="' +
-          (c === chosen) +
-          '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' +
-          path +
-          '"/></svg><span>' +
-          c +
-          "<small>Draw " +
-          q.draw +
-          " · Keep " +
-          q.keep +
-          "</small></span></button>"
-        );
-      })
-      .join("") +
-    "</div>"
-  );
-}
 function question(s) {
-  if (s.size === 1 && selected === "Tentacle") selected = "Matching";
-  const items = book
-    .map((item, k) => ({ ...item, k }))
-    .filter((x) => x.level <= s.size && x.cat === selected);
-  if (!items.some((x) => x.k === current)) current = items[0].k;
+  if (book[current].level > s.size)
+    current = firstQuestion(book[current].cat, s.size);
   const q = book[current],
-    times = s.history.filter((x) => x.k === current).length + 1;
+    selected = q.cat;
   const disabled =
     s.disabled === selected ||
     s.banned?.includes(current) ||
     (s.urban && current === 1);
   return (
-    "<h2>Investigation book</h2>" +
-    categoriesPanel(s.size, selected) +
-    '<label for="item">Choose a question</label><select id="item">' +
-    items
-      .map(
-        (x) =>
-          '<option value="' +
-          x.k +
-          '" ' +
-          (x.k === current ? "selected" : "") +
-          ">" +
-          esc(x.title) +
-          " · " +
-          s.history.filter((y) => y.k === x.k).length +
-          " used</option>",
-      )
-      .join("") +
-    "</select>" +
-    "<p>" +
-    esc(manual[selected + " Questions"][0].split(". ")[0]) +
-    "</p><small>" +
-    esc(q.help) +
-    "</small>" +
-    "<p>" +
-    (s.free
-      ? "Free"
-      : times +
-        " × (draw " +
-        (q.draw + (s.extra > 0 ? 1 : 0)) +
-        ", keep " +
-        q.keep +
-        ")") +
+    questionMenu(s, current, "item") +
+    `<div class="questionInfo" data-value="${selected}">` +
+    '<p class="prompt">' +
+    esc(questionText({ k: current, meters: q.meters })) +
+    "</p>" +
+    (q.help.length > 180
+      ? "<details><summary>What counts?</summary><small>" + esc(q.help) + "</small></details>"
+      : q.help ? "<small>" + esc(q.help) + "</small>" : "") +
+    '<p class="price">' +
+    reward(q, s, s.history.filter((x) => x.k === current).length) +
     " · " +
     (selected === "Photo" ? (s.size === 3 ? 20 : 10) : 5) +
     " min</p>" +
     (current === 49
-      ? '<input id="meters" type="number" placeholder="Custom radius in metres">'
+      ? '<label for="meters">Custom radius in metres</label><input id="meters" type="number" inputmode="decimal" step="any" min="0" max="40100000" required>'
       : "") +
     (disabled
       ? "<p>Disabled by a curse</p>"
@@ -182,7 +98,8 @@ function question(s) {
           selected === "Thermometer"
             ? "Share start pin"
             : "Ask and share seeker pin",
-        ))
+        )) +
+    "</div>"
   );
 }
 function questionText(q) {
@@ -190,10 +107,14 @@ function questionText(q) {
   if (q.k === 2)
     return "Does your station name have the same number of characters as ours?";
   if (q.k === 1) return "Does our current line stop at your station?";
+  if (q.k >= 4 && q.k <= 7) return "Are we in the same " + x.title.toLowerCase() + "?";
+  if (q.k === 9) return "Are we on the same landmass?";
+  if (q.k === 49 && !q.meters) return "Are you within the chosen radius of us?";
   if (x.cat === "Matching")
-    return "Is your nearest " + x.title + " the same as ours?";
+    return "Is your nearest " + x.title.toLowerCase() + " the same as ours?";
   if (x.cat === "Measuring")
-    return "Are you closer to or further from " + x.title + " than us?";
+    return "Compared with us, are you closer to or further from " +
+      (q.k === 26 ? "sea level" : "the nearest " + x.title.toLowerCase()) + "?";
   if (x.cat === "Thermometer")
     return "After " + metric(q.meters) + ", are we hotter or colder?";
   if (x.cat === "Radar")
@@ -213,11 +134,11 @@ function answerPanel(s, hide) {
     Tentacle: ["Out of reach"],
   };
   return (
-    "<section><h2>" +
+    `<section id="answerCard" data-value="${x.cat}" tabindex="-1"><h2>` +
     esc(questionText(q)) +
-    "</h2><p>" +
-    esc(x.help) +
-    "</p><small>Seeker pin " +
+    "</h2>" +
+    (x.help ? "<p>" + esc(x.help) + "</p>" : "") +
+    "<small>Seeker pin " +
     q.point.join(", ") +
     (q.to ? " → " + q.to.join(", ") : "") +
     (q.meters ? " · " + metric(q.meters) : "") +
@@ -237,6 +158,7 @@ function answerPanel(s, hide) {
             : supported(q.k)
               ? "<small>No reliable automatic answer yet. Waiting for GPS or map coverage.</small>"
               : "") +
+          (x.cat === "Tentacle" ? button("place", "Name a place or line") : "") +
           choices[x.cat].map((a) => button("answer", a, a)).join(" ") +
           (x.cat === "Photo"
             ? '<button class="file" id="picture">Send photo</button>'
@@ -281,9 +203,8 @@ function sizes(values, size) {
     values
       .map(
         (v, i) =>
-          '<div class="' +
-          (size === i + 1 ? "chosen" : "") +
-          '"><b>' +
+          (size === i + 1 ? '<div aria-current="true">' : "<div>") +
+          "<b>" +
           ["S", "M", "L"][i] +
           "</b><strong>" +
           v +
@@ -297,7 +218,9 @@ function printed(c, size) {
   if (names.includes(c)) {
     const info = curse(c, size);
     return (
-      '<div class="printed spell"><h2>Curse of the<br>' +
+      '<div class="printed spell">' +
+      icon("curse") +
+      "<h2>Curse of the<br>" +
       esc(c.slice(13)) +
       "</h2><p>" +
       esc(info.effect) +
@@ -325,7 +248,20 @@ function printed(c, size) {
     "</div>"
   );
 }
-export function gallery(size) {
+// A row is swipeable and has buttons so every card is reachable without a gesture.
+export function cardRow(id, label, cards) {
+  if (!cards.length) return "";
+  const controls = cards.length > 1 ? `
+    <button class="prev" data-step="-1" aria-controls="${id}" aria-label="Previous card" disabled></button>
+    <span class="cardIndex" aria-live="polite">1 / ${cards.length}</span>
+    <button class="next" data-step="1" aria-controls="${id}" aria-label="Next card"></button>` : "";
+  return `<div class="cardTray">
+    <div class="trayHead"><h2>${label}</h2>${controls}</div>
+    <div class="strip" id="${id}" role="group" aria-label="${label}">${cards.join("")}</div>
+  </div>`;
+}
+
+export function gallery(size, id = "catalog") {
   const list = [
     times[0],
     powers[0],
@@ -334,21 +270,14 @@ export function gallery(size) {
       (c) => ![times[0], powers[0], names[1]].includes(c),
     ),
   ];
-  return (
-    '<h2>Hider deck</h2><small>100 cards · swipe to browse</small><div class="strip gallery">' +
-    list
-      .map(
-        (c) =>
-          '<div class="sleeve">' +
-          printed(c, size) +
-          "<small>" +
-          counts[c] +
-          " of 100 · " +
-          counts[c] +
-          "% on the first draw</small></div>",
-      )
-      .join("") +
-    "</div>"
+  return cardRow(
+    id,
+    "Hider deck",
+    list.map((c) =>
+      `<div class="sleeve">${printed(c, size)}
+        <small>${counts[c]} of 100 · ${counts[c]}% on the first draw</small>
+      </div>`,
+    ),
   );
 }
 function deck(s, hide) {
@@ -370,34 +299,25 @@ function deck(s, hide) {
               i,
             )) + button("discard", "Discard", i)) +
     "</div></div>";
-  const strip = (list, offer) =>
-    '<div id="' +
-    (offer ? "offer" : "hand") +
-    '" class="strip">' +
-    list.map((c, i) => card(c, i, offer)).join("") +
-    "</div>";
   let html = "";
   if (hide && s.phase === "Search") {
-    html +=
-      "<h2>Hand " +
-      s.hand.length +
-      "/" +
-      s.limit +
-      "</h2><small>Held bonus +" +
-      bonus(s.hand, s.size) +
-      " min · " +
-      (s.left || 0) +
-      " in pile</small>";
-    if (s.offer.length)
-      html +=
-        "<h2>Keep " +
-        s.keep +
-        "</h2><small>" +
-        s.rewards.reduce((a, r) => a + r.times, 0) +
-        " batches including this one. Make space before keeping.</small>" +
-        strip(s.offer, true) +
+    const held = s.hand.length;
+    html += `<div class="handInfo">
+      <strong>Hand ${held}/${s.limit}</strong>
+      <b>+${bonus(s.hand, s.size)} min</b>
+      <span>${s.left || 0} in pile</span>
+    </div>`;
+    if (s.offer.length) {
+      const batches = s.rewards.reduce((a, r) => a + r.times, 0);
+      if (batches > 1) html += "<p>" + batches + " draws left including this one.</p>";
+      if (held >= s.limit) html += "<p>Play or discard a card to make room.</p>";
+      html += cardRow("offer", "Keep " + s.keep, s.offer.map((c, i) => card(c, i, true))) +
         button("skip", "Decline remaining cards");
-    html += strip(s.hand, false);
+    }
+    if (held)
+      html += cardRow("hand", "Your cards", s.hand.map((c, i) => card(c, i, false)));
+    else if (!s.offer.length)
+      html += "<p>Your hand is empty. Answer a question in time to draw cards.</p>";
   }
   return (
     html +
@@ -433,9 +353,15 @@ export function panel(s, tab, stops, at) {
       (s.me === 0 && !["Lobby", "Finished"].includes(s.phase)
         ? button("rest", s.rest ? "Resume game" : "Begin rest period")
         : "") +
+      leaderboard(s) +
       (s.phase === "Lobby"
-        ? "<h2>Teams</h2><small>The hiding order is drawn when everyone joins and the host starts.</small>"
+        ? "<h2>Teams</h2><small>The host shuffles the hiding order when everyone is ready.</small>"
         : "<h2>Hiding order</h2>") +
+      roster(s) +
+      "<p>" +
+      s.cycles +
+      (s.cycles === 1 ? " turn" : " turns") +
+      " per team. Best single run wins.</p>" +
       '<section class="teamPhoto">' +
       (s.portraits?.[s.me]
         ? '<img alt="Team portrait" src="' +
@@ -443,65 +369,17 @@ export function panel(s, tab, stops, at) {
           '"><button id="removePortrait">Remove photo</button>'
         : "") +
       '<button class="file" id="portrait">Choose team portrait</button><small>Optional. Everyone in the room can see this photo on your seeker pin. Dashed lines connect only the pins you share.</small></section>' +
-      '<section class="roster">' +
-      (s.order?.length ? s.order : s.players.map((_, i) => i))
-        .map(
-          (i) =>
-            "<div><b>" +
-            esc(s.players[i]) +
-            (s.me === i ? " (you)" : "") +
-            "</b><small>" +
-            (s.phase === "Lobby"
-              ? i === 0
-                ? "Host"
-                : "Joined"
-              : s.phase === "Finished"
-                ? ""
-                : i === s.round
-                  ? "Hider"
-                  : "Seeker") +
-            "</small></div>",
-        )
-        .join("") +
-      "</section>" +
-      "<p>" +
-      s.cycles +
-      (s.cycles === 1 ? " turn" : " turns") +
-      " per team. Best single run wins.</p>" +
-      score(s) +
       library()
     );
   if (tab !== "Map") return "";
   if (s.rest)
     return "<h2>Rest period</h2>Return to the same positions before resuming.";
   let html =
-    "<small>" +
-    ["", "Small", "Medium", "Large"][s.size] +
-    " · " +
-    metric(s.zone) +
-    " zone · " +
-    stops.length +
-    " stops</small>" +
-    (hide && s.phase === "Search"
+    hide && s.phase === "Search"
       ? "<small>Keep precise GPS on, even when locked. Send an answer early or let the server send a prepared answer at timeout.</small>"
-      : "");
-  if (s.phase === "Lobby")
-    return (
-      html +
-      '<section class="inviteBox"><small>Share this room code</small><h2 class="invite">' +
-      s.code +
-      '<button id="copyCode">Copy</button></h2><p>' +
-      s.players.map(esc).join(" · ") +
-      "</p>" +
-      (s.me === 0
-        ? s.players.length < 2
-          ? "Waiting for another team to join"
-          : button("start", "Shuffle and start")
-        : "Waiting for the host to start") +
-      "</section>" +
-      library()
-    );
-  if (s.phase === "Finished") return html + score(s);
+      : "";
+  if (s.phase === "Lobby") return lobby(s, s.code) + html + library();
+  if (s.phase === "Finished") return leaderboard(s) + html;
   if (s.phase === "Planning")
     return (
       html +
@@ -542,35 +420,7 @@ export function panel(s, tab, stops, at) {
       "</p>" +
       (!s.end ? button("end", "Seekers in zone and off transit") : "") +
       button("caught", "Confirm capture");
-  return (
-    html +
-    "<h2>Investigation log</h2>" +
-    s.history
-      .slice()
-      .reverse()
-      .map(
-        (q) =>
-          '<div class="line">' +
-          book[q.k].cat +
-          " · " +
-          esc(book[q.k].title) +
-          " → " +
-          esc(q.answer) +
-          (q.automatic ? " · auto" : "") +
-          (q.answer === "Photo attached" ? button("photo", "View", q.id) : "") +
-          "</div>",
-      )
-      .join("")
-  );
-}
-function score(s) {
-  return s.scores
-    .slice()
-    .sort((a, b) => b.score - a.score)
-    .map(
-      (p) => "<section>" + esc(p.name) + " · " + clock(p.score) + "</section>",
-    )
-    .join("");
+  return html + clueBoard(s);
 }
 export async function picture(file, send, s) {
   if (!file || !s.pending) return;
@@ -610,18 +460,22 @@ export async function ruleClick(op, v, s, send, render, pos, at) {
     ))
   )
     return;
-  if (op === "category") {
-    selected = v;
+  if (op === "category" || op === "select") {
+    current = op === "category" ? firstQuestion(v, s.size) : Number(v);
     render();
-    document.querySelector(".families")?.scrollIntoView({ block: "nearest" });
-    return;
-  }
-  if (op === "select") {
-    current = Number(v);
-    render();
+    const group = op === "category" ? ".families" : ".tiles";
+    document.querySelector("#panel " + group + " [aria-pressed=true]")
+      ?.focus({ preventScroll: true });
+    const target = op === "category" ? ".questionMenu" : ".questionInfo";
+    document.querySelector("#panel " + target)?.scrollIntoView({ block: "nearest" });
     return;
   }
   if (op === "ask" || op === "arrive") {
+    const radius = $("meters");
+    if (op === "ask" && radius && (!radius.validity.valid || radius.valueAsNumber <= 0)) {
+      radius.focus();
+      return notice("Choose a radius above 0 and up to 40,100,000 metres");
+    }
     if (!pos) return notice("Waiting for current GPS");
     const bridge = op === "ask" && s.active.some((a) => a.card === names[1]);
     const ransom = op === "ask" && s.active.some((a) => a.card === names[10]);
@@ -645,7 +499,7 @@ export async function ruleClick(op, v, s, send, render, pos, at) {
       return;
     send(op, {
       k: current,
-      meters: Number($("meters")?.value),
+      meters: radius?.valueAsNumber,
       moving,
       bridge,
       ransom,
@@ -666,6 +520,19 @@ export async function ruleClick(op, v, s, send, render, pos, at) {
   }
   if (op === "answer") {
     send("answer", { id, answer: v });
+    return;
+  }
+  if (op === "place") {
+    const title = book[s.pending.k].title;
+    const local = await localModel(s.pending, s);
+    const names = local?.options?.filter((name) => name.length <= 160) || [];
+    const other = "Enter another name…";
+    let answer = names.length
+      ? await choose([other, ...names.sort((a, b) => a.localeCompare(b))],
+          title, "Choose the place or line nearest to you.", "Tentacle")
+      : other;
+    if (answer === other) answer = await entry("place", title);
+    if (answer) send("answer", { id, answer });
     return;
   }
   if (op === "keep" || op === "skip") {

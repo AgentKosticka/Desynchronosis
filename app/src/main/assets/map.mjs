@@ -1,28 +1,30 @@
 import { createMask } from "./mask.mjs";
-import { model, compatible, supported } from "./investigate.mjs";
+import { compatible, supported } from "./investigate.mjs";
+import { localModel } from "./atlas.mjs";
+import { initials } from "./teams.mjs";
+import { icon } from "./pictograms.mjs";
+import { book } from "./book.mjs";
+import { clueTitle } from "./question-menu.mjs";
+import { clue } from "./geo.mjs";
 let compiled = [],
   version = "",
+  compiling = false,
   dots,
   possible = [];
 async function compile(s, stops, signature) {
-  const load = async (key) => {
-    const res = await fetch("geo/" + key + ".json");
-    if (!res.ok) throw Error("Missing atlas layer");
-    return res.json();
-  };
   const list = [];
   for (const q of s.history) {
     if (!supported(q.k) || ["Null", "Veto"].includes(q.answer)) continue;
-    try {
-      const m = await model(q, { ...s, stops }, load);
-      if (m && !m.empty) list.push([m, q]);
-    } catch {}
+    const m = await localModel(q, { ...s, stops });
+    if (!m || m.empty) continue;
+    if (m.options && !m.options.includes(q.answer) && q.answer !== "Out of reach") continue;
+    list.push([m, q]);
   }
   if (version !== signature) return;
+  compiling = false;
   compiled = list;
   paint(board, state);
 }
-import { clue } from "./geo.mjs";
 let map,
   points,
   mask,
@@ -30,25 +32,30 @@ let map,
   board,
   state,
   routes,
+  highlight,
+  fitOnLoad = true,
   clean = false;
 export function paint(stops, s) {
+  if (state?.phase !== s.phase) fitOnLoad = true;
   board = stops;
   state = s;
+  if (highlight && !s.history.some((q) => q.id === highlight.id))
+    highlight.popup.remove();
   const signature = s.rules ? s.history.map((q) => q.id).join(",") : "";
   if (signature !== version) {
     version = signature;
     compiled = [];
+    compiling = !!signature;
     if (signature) queueMicrotask(() => compile(s, stops, signature));
   }
   if (!map) {
     map = L.map("map", {
       maxZoom: 19,
+      zoomSnap: 0.25,
       attributionControl: false,
       fadeAnimation: false,
-    }).fitBounds(
-      stops.map((p) => p.slice(0, 2)),
-      { padding: [24, 24] },
-    );
+    });
+    fitStops();
     L.control.attribution({ prefix: false }).addTo(map);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution:
@@ -66,6 +73,7 @@ export function paint(stops, s) {
     routes = L.layerGroup().addTo(map);
     addControls();
     map.on("zoomend", stations);
+    map.on("dragstart zoomstart", () => { fitOnLoad = false; });
   }
   map.invalidateSize();
   points.clearLayers();
@@ -99,36 +107,7 @@ export function paint(stops, s) {
           interactive: false,
         }).addTo(routes);
       }
-      const pin = document.createElement("div");
-      const badge = document.createElement("i");
-      const src = s.portraits?.[member];
-      if (src) {
-        const image = new Image();
-        image.src = src;
-        image.alt = "";
-        badge.append(image);
-      } else {
-        const initials = document.createElement("span");
-        initials.textContent = s.players[member]
-          .trim()
-          .slice(0, 2)
-          .toUpperCase();
-        badge.append(initials);
-      }
-      const tag = document.createElement("b");
-      tag.textContent = s.players[member];
-      pin.append(badge, tag);
-      L.marker(route.at(-1), {
-        icon: L.divIcon({
-          className: "seekerPin",
-          iconSize: [80, 70],
-          iconAnchor: [40, 70],
-          html: pin,
-        }),
-        title: "Last shared seeker pin",
-      })
-        .bindTooltip("Last shared seeker pin")
-        .addTo(routes);
+      playerPin(s, Number(member), route.at(-1), "Last shared seeker pin").addTo(routes);
     }
   }
   let left = 0;
@@ -139,6 +118,11 @@ export function paint(stops, s) {
     if (ok) left++;
     return ok;
   });
+  if (fitOnLoad) {
+    fitStops();
+    // On rejoining a search the atlas can still be loading. Fit again once ready.
+    fitOnLoad = compiling;
+  }
   stations();
   mask.updateMask(
     board,
@@ -147,16 +131,85 @@ export function paint(stops, s) {
     possible,
     document.getElementById("smoothBoard").checked,
   );
-  const label = document.getElementById("remaining");
-  if (label && s.rules)
-    label.textContent =
-      left +
-      " of " +
-      board.length +
-      " stations possible · " +
-      compiled.length +
-      " mapped clues";
+  const stats = document.getElementById("remaining");
+  const count = document.createElement("b");
+  count.textContent = left + " of " + board.length + " stops possible";
+  stats.replaceChildren(count);
+  if (s.rules && s.history.length) {
+    const mapped = document.createElement("span");
+    mapped.textContent = compiled.length + (compiled.length === 1 ? " mapped clue" : " mapped clues");
+    stats.append(mapped);
+  }
   return left;
+}
+
+// Replay only the public positions recorded with a released question.
+export function showClue(q) {
+  if (!map || !q?.point) return;
+  fitOnLoad = false;
+  highlight?.popup.remove();
+  const cat = book[q.k].cat;
+  const drawing = L.featureGroup().addTo(map);
+  const ink = { color: "#1d2c3e", weight: 3, interactive: false };
+  const point = (p) => L.circleMarker(p, {
+    ...ink, radius: 7, fillColor: "white", fillOpacity: 1,
+  }).addTo(drawing);
+  if (cat === "Radar") {
+    L.circle(q.point, { ...ink, radius: q.meters, fillOpacity: 0.06, dashArray: "6 4" })
+      .addTo(drawing);
+  } else if (q.to) {
+    L.polyline([q.point, q.to], { ...ink, weight: 5 }).addTo(drawing);
+    L.polyline([q.point, q.to], { ...ink, color: "#ffbf40", dashArray: "6 5" })
+      .addTo(drawing);
+    point(q.to);
+  }
+  point(q.point);
+  map.fitBounds(drawing.getBounds(), {
+    paddingTopLeft: [55, 94], paddingBottomRight: [65, 30], maxZoom: 15, animate: false,
+  });
+  const text = document.createElement("b");
+  text.textContent = cat + " · " + clueTitle(q) + " · " + q.answer;
+  const popup = L.popup({ className: "clueTag", maxWidth: 198, offset: [0, -6] })
+    .setContent(text)
+    .setLatLng(q.point)
+    .openOn(map);
+  highlight = { id: q.id, popup };
+  popup.once("remove", () => {
+    drawing.remove();
+    highlight = null;
+  });
+}
+
+function playerPin(s, member, point, title, privateStop = false) {
+  const pin = document.createElement("div");
+  const badge = document.createElement("i");
+  const src = s.portraits?.[member];
+  if (src) {
+    const photo = new Image();
+    photo.src = src;
+    photo.alt = "";
+    badge.append(photo);
+  } else {
+    const letters = document.createElement("span");
+    letters.textContent = initials(s.players[member]);
+    badge.append(letters);
+  }
+  const tag = document.createElement("b");
+  tag.textContent = privateStop ? "Hider" : s.players[member];
+  pin.append(badge, tag);
+  const label = document.createElement("b");
+  label.textContent = title;
+  return L.marker(point, {
+    icon: L.divIcon({
+      className: privateStop ? "playerPin privateStop" : "playerPin",
+      iconSize: [76, 77],
+      iconAnchor: [38, 77],
+      tooltipAnchor: [0, -76],
+      html: pin,
+    }),
+    zIndexOffset: 500,
+    title,
+  }).bindTooltip(label, { className: "stationTag", direction: "top" });
 }
 function stations() {
   if (!dots) return;
@@ -164,7 +217,7 @@ function stations() {
   const groups = [];
   const gap = map.getZoom() >= 16 ? 0 : map.getZoom() >= 14 ? 14 : 28;
   board.forEach((p, i) => {
-    const target = i === state.target;
+    const target = state.me === state.round && i === state.target;
     if (!possible[i] && !target) return;
     const pt = map.project(p.slice(0, 2));
     const group =
@@ -192,24 +245,36 @@ function stations() {
         .addTo(dots);
       continue;
     }
-    const label = document.createElement("b");
-    label.textContent = p[2];
-    L.circleMarker(ll, {
-      radius: target ? 7 : map.getZoom() >= 15 ? 5 : 3.5,
-      color: "#192637",
-      fillColor: target ? "#ff393e" : "white",
-      fillOpacity: 1,
-      weight: 1.75,
-    })
-      .bindTooltip(label, { className: "stationTag", direction: "top" })
-      .addTo(dots);
-    if (target)
+    if (target) {
+      // Only the hider receives a target. This pin is their chosen station, never a GPS fix.
+      playerPin(state, state.me, ll, "Private stop · " + p[2], true).addTo(dots);
       L.circle(ll, {
         radius: state.zone || 250,
         color: "#e02730",
         interactive: false,
       }).addTo(dots);
+      continue;
+    }
+    const label = document.createElement("b");
+    label.textContent = p[2];
+    L.circleMarker(ll, {
+      radius: map.getZoom() >= 15 ? 5 : 3.5,
+      color: "#192637",
+      fillColor: "white",
+      fillOpacity: 1,
+      weight: 1.75,
+    })
+      .bindTooltip(label, { className: "stationTag", direction: "top" })
+      .addTo(dots);
   }
+}
+function fitStops() {
+  highlight?.popup.remove();
+  const live = board.filter((p, i) => possible[i]);
+  map.fitBounds(
+    (live.length ? live : board).map((p) => p.slice(0, 2)),
+    { padding: [30, 30], maxZoom: 16, animate: false },
+  );
 }
 function addControls() {
   const control = L.control({ position: "topright" });
@@ -219,33 +284,32 @@ function addControls() {
     const expand = L.DomUtil.create("button", "", div);
     const home = L.DomUtil.create("button", "", div);
     const layers = L.DomUtil.create("button", "", div);
-    layers.textContent = "Hide pins";
+    function name(button, symbol, label) {
+      button.innerHTML = icon(symbol);
+      button.title = label;
+      button.setAttribute("aria-label", label);
+    }
+    name(layers, "hidePins", "Hide pins");
     layers.onclick = () => {
+      highlight?.popup.remove();
       clean = !clean;
-      layers.textContent = clean ? "Show pins" : "Hide pins";
+      name(layers, clean ? "pins" : "hidePins", clean ? "Show pins" : "Hide pins");
       for (const layer of [dots, routes])
         if (clean) layer.remove();
         else layer.addTo(map);
     };
-    const fit = () => {
-      const live = board.filter((p, i) => possible[i]);
-      map.fitBounds(
-        (live.length ? live : board).map((p) => p.slice(0, 2)),
-        { padding: [36, 40], maxZoom: 16, animate: false },
-      );
-    };
-    expand.textContent = "Expand";
-    home.textContent = "Fit stops";
+    name(expand, "expand", "Expand map");
+    name(home, "fit", "Fit stops");
     expand.setAttribute("aria-expanded", "false");
     const container = map.getContainer();
     expand.onclick = () => {
       const big = container.classList.toggle("expanded");
-      expand.textContent = big ? "Close" : "Expand";
+      name(expand, big ? "close" : "expand", big ? "Close map" : "Expand map");
       expand.setAttribute("aria-expanded", String(big));
       map.invalidateSize({ animate: false });
-      fit();
+      fitStops();
     };
-    home.onclick = fit;
+    home.onclick = fitStops;
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && container.classList.contains("expanded"))
         expand.click();

@@ -128,6 +128,12 @@ export function choose(list, title, help = "", section = "Choose one") {
 
 export function entry(kind, help = "") {
   const [title, hint, button, limit] = {
+    place: [
+      "Name the nearest place",
+      "Enter the place or line name shown on your map.",
+      "Send answer",
+      160,
+    ],
     door: [
       "Name the entrance",
       "Use the same visible name if you retry.",
@@ -164,6 +170,7 @@ export function entry(kind, help = "") {
       input.spellcheck = false;
       input.setAttribute("autocorrect", "off");
       input.placeholder = {
+        place: "Place or transit line",
         door: "Building or entrance",
         word: "Five letters",
         guess: "Letter or word",
@@ -196,7 +203,7 @@ export function entry(kind, help = "") {
       };
       input.focus();
     },
-    "Curse challenge",
+    kind === "place" ? "Tentacle" : "Curse challenge",
   );
 }
 

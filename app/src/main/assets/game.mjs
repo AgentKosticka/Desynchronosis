@@ -1,18 +1,14 @@
 import { ask, selectFile, showPhoto } from "./dialogs.mjs";
 import { stepSync } from "./challenge-ui.mjs";
-import { panel, time, picture, ruleClick, gallery } from "./play.mjs";
+import { panel, time, picture, ruleClick, gallery, cardRow } from "./play.mjs";
 import { art } from "./print.mjs";
 import { questions, distance } from "./geo.mjs";
 import { cards, allowed } from "./deck.mjs";
-import { paint, locate } from "./map.mjs";
-import { board, findStops } from "./transit.mjs";
+import { paint, locate, showClue } from "./map.mjs";
+import { requestStrip } from "./question-menu.mjs";
+import { clock, esc as clean, feedLine, leaderboard, lobby, roster } from "./teams.mjs";
 const deckSize = Object.values(cards).reduce((sum, c) => sum + c[2], 0);
 const $ = (id) => document.getElementById(id);
-const clean = (v) =>
-  String(v)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
 const btn = (action, text, style = "", off = false) =>
   '<button class="' +
   style +
@@ -47,20 +43,35 @@ let auth = JSON.parse(localStorage.room || "null"),
   pos,
   accuracy,
   timer,
-  practice = false,
   choice = 0;
 $("preview").onclick = () => {
-  $("sample").innerHTML = gallery(Number($("size").value));
+  $("sample").innerHTML = gallery(Number($("size").value), "sampleDeck");
   $("gallery").showModal();
 };
 $("closeGallery").onclick = () => $("gallery").close();
 history.scrollRestoration = "manual";
-let selectedArea = null;
+let selectedArea = null, transit;
 const london = stops;
+// Joining or resuming a game already supplies a board. Only a host needs the Czech stop index.
+$("hosting").addEventListener("click", async () => {
+  if (transit) return;
+  $("board").textContent = "Loading transit stops…";
+  try {
+    transit = await import("./transit.mjs");
+    $("term").oninput();
+  } catch {
+    $("board").textContent = "Could not load transit stops. Reopen the app to retry.";
+  }
+});
 function chooseBoard() {
   const value = $("center").value,
     level = Number($("size").value);
+  if (!value) return; // Keep a custom GTFS board when changing game size.
   $("lookup").hidden = value !== "search";
+  if (!transit && value !== "london") {
+    $("create").disabled = true;
+    return;
+  }
   $("size").hidden = false;
   $("criteria").textContent =
     value === "london"
@@ -74,7 +85,7 @@ function chooseBoard() {
   const coords = value === "search" ? $("hits").value : value;
   const area =
     coords && value !== "london"
-      ? board(coords.split(",").map(Number), level)
+      ? transit.board(coords.split(",").map(Number), level)
       : null;
   selectedArea = area
     ? { center: coords.split(",").map(Number), radius: area.radius }
@@ -92,15 +103,15 @@ function chooseBoard() {
   $("create").disabled = stops.length < 3;
 }
 $("term").oninput = () => {
+  if (!transit) return;
   $("hits").replaceChildren(
-    ...findStops($("term").value).map(
+    ...transit.findStops($("term").value).map(
       ([lat, lon, name]) => new Option(name, lat + "," + lon),
     ),
   );
   chooseBoard();
 };
 for (const id of ["center", "size", "hits"]) $(id).onchange = chooseBoard;
-chooseBoard();
 window.notice = (t) => {
   $("notice").textContent = t;
   clearTimeout(timer);
@@ -154,7 +165,7 @@ function monitor() {
         stops[s.target][2];
     }
   }
-  $("gps").textContent = text;
+  if ($("fixText").textContent !== text) $("fixText").textContent = text;
   if (old !== at) render();
 }
 $("file").onclick = async () => {
@@ -288,6 +299,7 @@ async function send(op, extra = {}) {
     if (!s) {
       localStorage.room = JSON.stringify(auth);
       Phone.monitor(false);
+      scrollTo(0, 0);
     }
     const needGPS =
       !v.rest &&
@@ -295,14 +307,16 @@ async function send(op, extra = {}) {
       (v.me === v.round || v.phase === "Search");
     if (needGPS !== !!s?.localGPS) {
       Phone.monitor(needGPS);
+      $("fixText").textContent = "Waiting for precise GPS…";
       pos = undefined;
       at = undefined;
       fixTime = 0;
     }
     v.localGPS = needGPS;
-    if (s?.round !== v.round) {
+    if (s?.round !== v.round || s?.turn !== v.turn) {
       origin = undefined;
       tab = "Map";
+      scrollTo(0, 0);
     }
     if (
       v.rules &&
@@ -313,7 +327,10 @@ async function send(op, extra = {}) {
       tab = "Map";
       scrollTo(0, 0);
     }
-    if (v.offer?.length && !s?.offer?.length && !v.pending) tab = "Deck";
+    if (v.offer?.length && !s?.offer?.length && !v.pending) {
+      tab = "Deck";
+      scrollTo(0, 0);
+    }
     const tracking =
       v.rules &&
       v.me === v.round &&
@@ -326,6 +343,7 @@ async function send(op, extra = {}) {
     );
     s = v;
     $("home").hidden = true;
+    $("broadcast").hidden = false;
     $("game").hidden = false;
     $("tabs").hidden = false;
     if (op === "chat") $("msg").value = "";
@@ -337,7 +355,7 @@ async function send(op, extra = {}) {
     stepSync(s, send);
     tick();
   } catch (e) {
-    notice("Connection lost • retrying saved rooms");
+    notice(localStorage.room ? "Connection lost. Retrying…" : "Could not connect. Check your connection and try again.");
   } finally {
     busy = false;
   }
@@ -373,6 +391,14 @@ function connect(host) {
 }
 $("create").onclick = () => connect(true);
 $("join").onclick = () => connect(false);
+$("name").onkeydown = (event) => {
+  if (event.key !== "Enter" || event.isComposing) return;
+  if ($("host").hidden) $("invite").focus();
+  else $("name").blur();
+};
+$("invite").onkeydown = (event) => {
+  if (event.key === "Enter" && !event.isComposing) connect(false);
+};
 $("chat").onsubmit = (e) => {
   e.preventDefault();
   send("chat", { msg: $("msg").value });
@@ -388,6 +414,18 @@ $("leave").onclick = () => {
         : "You won’t be able to rejoin this game.");
   $("disconnect").showModal();
 };
+$("settings").onclick = () => {
+  $("mapOptions").hidden = !$("mapOptions").hidden;
+  $("settings").setAttribute("aria-expanded", !$("mapOptions").hidden);
+};
+function reveal(id) {
+  $(id)?.focus({ preventScroll: true });
+  $(id)?.scrollIntoView();
+}
+$("review").onclick = () => reveal("clueBoard");
+new ResizeObserver(() => {
+  document.documentElement.style.setProperty("--header-height", $("broadcast").offsetHeight + "px");
+}).observe($("broadcast"));
 $("stay").onclick = () => $("disconnect").close();
 $("disconnect").onclick = (e) => {
   if (e.target === $("disconnect")) $("disconnect").close();
@@ -448,30 +486,43 @@ function card(c, mode, i, total) {
   );
 }
 function strip(list, mode) {
-  return (
-    '<div class="strip" id="' +
-    mode +
-    '">' +
-    list.map((c, i) => card(c, mode, i, list.length)).join("") +
-    "</div>"
+  return cardRow(
+    mode,
+    mode === "offer" ? "Keep one" : "Your cards",
+    list.map((c, i) => card(c, mode, i, list.length)),
   );
 }
+function cardIndex(row) {
+  const [first, second] = row.children;
+  return second ? Math.round(row.scrollLeft / (second.offsetLeft - first.offsetLeft)) : 0;
+}
+document.addEventListener("scroll", ({ target }) => {
+  if (!target.classList?.contains("strip") || target.childElementCount < 2) return;
+  const index = cardIndex(target);
+  const header = target.previousElementSibling;
+  const count = target.childElementCount;
+  const label = header.querySelector(".cardIndex");
+  const value = index + 1 + " / " + count;
+  if (label.textContent === value) return;
+  label.textContent = value;
+  header.querySelector(".prev").disabled = index === 0;
+  header.querySelector(".next").disabled = index === count - 1;
+}, true);
 function render() {
   const hide = s.me === s.round,
     playing = s.phase === "Search",
     done = s.phase === "Finished";
-  $("status").textContent =
-    auth.code +
-    "  /  " +
-    s.phase +
-    "  /  " +
-    (s.phase === "Lobby"
+  $("match").dataset.team = s.round;
+  $("phase").textContent = s.rest ? "Rest" : s.phase;
+  $("room").textContent = auth.code;
+  $("assignment").textContent =
+    s.phase === "Lobby"
       ? s.players.length + (s.players.length === 1 ? " team" : " teams")
       : done
-        ? "Final"
+        ? "Final scores"
         : hide
           ? "You hide"
-          : "Find " + s.players[s.round]);
+          : "Find " + s.players[s.round];
   $("tabs").innerHTML = ["Map", "Deck", "Chat", "Crew"]
     .map((t) =>
       btn(
@@ -498,15 +549,32 @@ function render() {
     );
   });
   $("game").dataset.page = tab;
+  $("game").dataset.phase = s.phase;
+  $("request").classList.toggle("quick", !s.rules);
+  $("request").innerHTML = !s.pending || s.rest
+    ? ""
+    : s.rules
+      ? requestStrip(s.pending)
+      : (hide ? btn("answer", "Answer") : "") +
+        "Seekers requested<br><b>" + questions[s.pending.k] +
+        ' · <span id="requestTime" role="timer"></span></b>';
+  if (tab !== "Map" && $("map").classList.contains("expanded"))
+    $("map").querySelector(".mapTools button").click();
   $("map").hidden = tab !== "Map";
-  $("mapOptions").hidden = tab !== "Map";
+  $("mapStrip").hidden = tab !== "Map";
+  $("mapOptions").hidden = tab !== "Map" || $("settings").getAttribute("aria-expanded") !== "true";
   $("gps").hidden = tab !== "Map" || !s.localGPS;
-  $("remaining").hidden = tab !== "Map" || !s.rules;
+  $("sharePin").hidden = !playing || hide || !s.rules || !!s.rest;
+  $("review").hidden = !s.rules || !s.history.length || !playing || !!s.rest;
+  $("review").textContent = s.history.length + (s.history.length === 1 ? " clue" : " clues");
+  $("boardInfo").textContent = s.rules
+    ? ["", "Small", "Medium", "Large"][s.size] + " · " + s.zone + " m zone · " + stops.length + " stops"
+    : "Quick game · 250 m zone · " + stops.length + " stops";
   $("chat").hidden = tab !== "Chat";
   $("feed").innerHTML = (
     tab === "Chat" ? s.feed : tab === "Map" ? s.feed.slice(0, 3) : []
   )
-    .map((t) => "<div class=line>" + clean(t) + "</div>")
+    .map((t) => tab === "Chat" ? feedLine(s, t) : "<div class=line>" + clean(t) + "</div>")
     .join("");
   let html = "";
   if (s.rules) {
@@ -516,24 +584,9 @@ function render() {
     }
     html = panel({ ...s, code: auth.code }, tab, stops, at);
   } else if (tab === "Map") {
-    const left = paint(stops, s);
+    paint(stops, s);
     if (pos) locate(pos);
-    html =
-      "<small>" + left + " possible stops • gray stripes exclude areas</small>";
-    if (s.phase === "Lobby")
-      html +=
-        "<h2>Invite • " +
-        auth.code +
-        "</h2>" +
-        s.players.map(clean).join(" · ") +
-        (s.me === 0
-          ? btn(
-              "start",
-              "Start with " + s.players.length,
-              "go wide",
-              s.players.length < 2,
-            )
-          : "<p>Waiting for host</p>");
+    if (s.phase === "Lobby") html = lobby(s, auth.code);
     if (s.phase === "Travel")
       html += hide
         ? "<p>Ride to a stop. Check in within 150 m, then stay within 250 m.</p>" +
@@ -592,19 +645,8 @@ function render() {
   }
   if (!s.rules && (tab === "Crew" || (done && tab === "Map")))
     html +=
-      "<h2>" +
-      (done ? "Final scores" : "Rotation") +
-      "</h2>" +
-      s.players
-        .map((n, i) => "<p>" + (i + 1) + " · " + clean(n) + "</p>")
-        .join("") +
-      s.scores
-        .slice()
-        .sort((a, b) => b.score - a.score)
-        .map(
-          (p) => "<section>" + clean(p.name) + " • " + p.score + " s</section>",
-        )
-        .join("") +
+      leaderboard(s) +
+      (tab === "Crew" ? "<h2>Hiding order</h2>" + roster(s) : "") +
       "<p>Take turns hiding. Seekers travel together. Find the hider in person. Longest search plus banked time wins.</p>";
   if (!s.rules && tab === "Deck") {
     if (playing && hide) {
@@ -620,9 +662,8 @@ function render() {
         " s banked";
       if (s.offer.length)
         html +=
-          "<section><b>Keep one</b><small>Swipe to compare. Make space if full. The next answer replaces these cards.</small>" +
-          strip(s.offer, "offer") +
-          "</section>";
+          "<small>Make space if full. The next answer replaces these cards.</small>" +
+          strip(s.offer, "offer");
       html += strip(s.hand, "hand");
     }
     html +=
@@ -636,31 +677,37 @@ function render() {
         .join("") +
       "</details>";
   }
-  const scroll = ["hand", "offer"].map((id) => [id, $(id)?.scrollLeft || 0]);
-  const opened = [...$("panel").querySelectorAll("details[open]")].map(
-    (d) => d.querySelector("summary").textContent,
-  );
-  $("panel").innerHTML = html;
-  stepSync(s, send);
-  for (const [id, x] of scroll) if ($(id)) $(id).scrollLeft = x;
-  for (const d of $("panel").querySelectorAll("details"))
-    if (opened.includes(d.querySelector("summary").textContent)) d.open = true;
+  updatePanel(html);
   tick();
+}
+let lastPanel;
+function updatePanel(html) {
+  // A chat message or a location refresh should not interrupt typing or card browsing.
+  if (html === lastPanel) return;
+  const panel = $("panel");
+  const scroll = [...panel.querySelectorAll(".strip")].map((row) => [row.id, row.scrollLeft]);
+  const opened = new Map([...panel.querySelectorAll("details")].map(
+    (d) => [d.querySelector("summary").textContent, d.open],
+  ));
+  const radius = $("meters")?.value;
+  const editing = document.activeElement === $("meters");
+  panel.innerHTML = html;
+  lastPanel = html;
+  for (const [id, x] of scroll) if ($(id)) $(id).scrollLeft = x;
+  for (const d of panel.querySelectorAll("details")) {
+    const key = d.querySelector("summary").textContent;
+    if (opened.has(key)) d.open = opened.get(key);
+  }
+  if (radius && $("meters")) $("meters").value = radius;
+  if (editing) $("meters")?.focus({ preventScroll: true });
+  stepSync(s, send);
 }
 function tick() {
   if (!s) return;
   if (s.rules) return time(s, now());
   $("clock").textContent =
-    s.phase === "Search" ? Math.floor((now() - s.start) / 1000) + " s" : "";
-  const q = s.pending;
-  $("request").innerHTML = q
-    ? (s.me === s.round ? btn("answer", "Answer") : "") +
-      "Seekers requested<br><b>" +
-      questions[q.k] +
-      " • " +
-      secs(q.due) +
-      " s</b>"
-    : "";
+    s.phase === "Search" ? clock(Math.max(0, Math.floor((now() - s.start) / 1000))) : "";
+  if (s.pending) $("requestTime").textContent = secs(s.pending.due) + " s";
   const ask = document.querySelector("[data-do=ask]");
   if (ask) {
     ask.disabled =
@@ -702,6 +749,13 @@ document.onchange = (e) => {
   }
 };
 document.onclick = async (e) => {
+  const step = e.target.closest("[data-step]");
+  if (step) {
+    const row = $(step.getAttribute("aria-controls"));
+    const index = cardIndex(row) + Number(step.dataset.step);
+    row.children[index]?.scrollIntoView({ block: "nearest", inline: "center" });
+    return;
+  }
   if (e.target.id === "portrait" || e.target.id === "picture") {
     const kind = e.target.id,
       original = s;
@@ -730,15 +784,31 @@ document.onclick = async (e) => {
     return;
   }
   if (e.target.id === "copyCode") {
-    navigator.clipboard.writeText(auth.code).then(
-      () => notice("Room code copied"),
-      () => notice("Room code · " + auth.code),
-    );
+    try {
+      await navigator.clipboard.writeText(auth.code);
+      notice("Room code copied");
+    } catch {
+      notice("Room code · " + auth.code);
+    }
     return;
   }
   const action = e.target.closest("[data-do]")?.dataset.do;
   if (!action) return;
   const [op, v] = action.split(":");
+  if (op === "showQuestion") {
+    if (tab !== "Map") {
+      tab = "Map";
+      render();
+    }
+    reveal("answerCard");
+    return;
+  }
+  if (op === "showClue") {
+    const index = Number(e.target.closest("[data-do]").dataset.value);
+    showClue(s.history[index]);
+    scrollTo(0, 0);
+    return;
+  }
   if (op === "tab") {
     tab = v;
     render();

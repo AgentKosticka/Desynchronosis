@@ -8,6 +8,10 @@ android {
 }
 tasks.register('vendor',Copy){
  into 'src/main/assets/vendor'
+ from('../node_modules/@fontsource/barlow-semi-condensed'){
+  include 'files/barlow-semi-condensed-latin-800-normal.woff2','files/barlow-semi-condensed-latin-ext-800-normal.woff2','LICENSE'
+  rename 'LICENSE','barlow-semi-condensed-license.txt'
+ }
  from('../node_modules/@fontsource/montserrat'){include 'files/montserrat-latin-900-normal.woff2','files/montserrat-latin-500-normal.woff2','files/montserrat-latin-700-normal.woff2','files/montserrat-latin-ext-900-normal.woff2','files/montserrat-latin-ext-500-normal.woff2','files/montserrat-latin-ext-700-normal.woff2','LICENSE'; rename 'LICENSE','montserrat-license.txt'}
  from('../node_modules/leaflet/dist'){ include 'leaflet.js','leaflet.css' }
  from('../node_modules/papaparse'){ include 'papaparse.min.js','LICENSE' }

@@ -1,14 +1,25 @@
+import { firstQuestion, questionMenu } from "./question-menu.mjs";
+import { book } from "./book.mjs";
+
 const $ = (id) => document.getElementById(id);
 function page(host) {
   $("joining").setAttribute("aria-pressed", !host);
   $("hosting").setAttribute("aria-pressed", host);
   $("enter").hidden = host;
-  document.querySelector(".ticket").hidden = !host;
+  $("host").hidden = !host;
+  $("name").enterKeyHint = host ? "done" : "next";
 }
 $("hosting").onclick = () => page(true);
 $("joining").onclick = () => page(false);
-$("invite").oninput = (e) =>
-  (e.target.value = e.target.value.toUpperCase().replace(/\s/g, ""));
+$("invite").oninput = ({ target }) => {
+  const normalize = (s) => s.toUpperCase().replace(/[\s-]/g, "");
+  const value = normalize(target.value);
+  if (value !== target.value) {
+    const caret = normalize(target.value.slice(0, target.selectionStart)).length;
+    target.value = value;
+    target.setSelectionRange(caret, caret);
+  }
+};
 const labels = {
   mode: "Game rules",
   cycles: "Hiding turns per team",
@@ -16,6 +27,7 @@ const labels = {
   hits: "Matching stops",
   size: "Map size",
   item: "Investigation book",
+  topic: "Choose a question",
   q: "Choose a question",
 };
 const notes = {
@@ -136,28 +148,28 @@ new MutationObserver((records) => {
 });
 refresh();
 
-import { categoriesPanel } from "./play.mjs";
-import { book } from "./book.mjs";
-function browse(cat) {
-  $("families").innerHTML = categoriesPanel(3, cat);
-  $("browse").replaceChildren();
-  for (const q of book.filter((q) => q.cat === cat)) {
-    const d = document.createElement("details"),
-      t = document.createElement("summary"),
-      p = document.createElement("p"),
-      s = document.createElement("small");
-    t.textContent = q.title;
-    p.textContent = q.help;
-    s.textContent = ["", "All sizes", "Medium and large", "Large only"][
-      q.level
-    ];
-    d.append(t, s, p);
-    $("browse").append(d);
-  }
+function browse(k) {
+  const q = book[k];
+  $("families").innerHTML = questionMenu({ size: 3, history: [] }, k, "topic");
+  const level = document.createElement("small");
+  level.textContent = ["", "All sizes", "Medium and large", "Large only"][q.level];
+  const help = document.createElement("p");
+  help.textContent = q.help || (q.cat === "Radar"
+    ? "Ask whether the hider is within this radius of your pin."
+    : "Move the selected distance, then share your end pin.");
+  $("browse").replaceChildren(level, help);
 }
 $("families").onclick = (e) => {
   e.stopPropagation();
-  const b = e.target.closest("button");
-  if (b) browse(b.dataset.value);
+  const b = e.target.closest("[data-do]");
+  if (!b) return;
+  const category = b.dataset.do === "rules:category";
+  browse(category ? firstQuestion(b.dataset.value, 3) : Number(b.dataset.value));
+  const group = category ? ".families" : ".tiles";
+  $("families").querySelector(group + " [aria-pressed=true]")?.focus({ preventScroll: true });
+  if (!category) $("browse").scrollIntoView({ block: "nearest" });
 };
-browse("Matching");
+$("families").onchange = (e) => {
+  if (e.target.id === "topic") browse(Number(e.target.value));
+};
+browse(0);

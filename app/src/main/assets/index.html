@@ -1,4 +1,8 @@
-<!doctype html><meta charset="utf-8" /><meta
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<title>Desynchronosis</title>
+<meta
   name="viewport"
   content="width=device-width,initial-scale=1"
 />
@@ -6,18 +10,31 @@
   http-equiv="Content-Security-Policy"
   content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://switchyard-transit-7df2.bosejyolak.workers.dev"
 />
+<link rel="icon" href="logo.svg" type="image/svg+xml" />
 <link rel="stylesheet" href="vendor/leaflet.css" />
 <link rel="stylesheet" href="tickets.css" />
 <link rel="stylesheet" href="route.css" />
-<header>
-  <span id="clock"></span><strong>Desynchronosis</strong>
-  <div id="status">Transit hide and seek</div>
-</header>
-<div id="request"></div>
+<div id="broadcast" hidden>
+  <header id="match">
+    <strong class="wordmark"><img src="logo.svg" alt="" />Desynchronosis</strong>
+    <span id="clock" role="timer"></span>
+    <div id="status">
+      <b id="phase"></b>
+      <span id="assignment"></span>
+      <span id="room"></span>
+    </div>
+  </header>
+  <div id="request"></div>
+</div>
 <main id="home">
   <div class="cover">
-    <h1>Desynchronosis</h1>
-    <div class="tag">Hide <b>+</b> Seek by transit</div>
+    <div class="masthead">
+      <img src="logo.svg" alt="" width="68" height="68" />
+      <div>
+        <h1>Desynchronosis</h1>
+        <div class="tag">Hide + Seek by transit</div>
+      </div>
+    </div>
     <svg viewBox="0 0 400 155" aria-hidden="true">
       <circle cx="266" cy="93" r="87" fill="#ff393e" />
       <path
@@ -68,29 +85,34 @@
     </svg>
   </div>
   <div class="join">
-    <div class="switch">
-      <button id="joining" aria-pressed="true">Join a game</button
-      ><button id="hosting" aria-pressed="false">Host a game</button>
+    <div class="switch" role="group" aria-label="Room options">
+      <button id="joining" aria-controls="enter" aria-pressed="true">Join a game</button>
+      <button id="hosting" aria-controls="host" aria-pressed="false">Host a game</button>
     </div>
     <label for="name">Team name</label>
     <input
       id="name"
       maxlength="18"
-      placeholder="What should friends call you?"
+      placeholder="Choose a team name"
+      enterkeyhint="next"
+      autocomplete="off"
     />
     <div id="enter">
       <label for="invite">Room code</label>
       <input
         id="invite"
-        maxlength="10"
+        maxlength="32"
         autocapitalize="characters"
+        autocorrect="off"
+        autocomplete="off"
+        enterkeyhint="go"
         spellcheck="false"
         placeholder="10 characters from your host"
       />
       <button class="go wide" id="join">Join room</button>
     </div>
   </div>
-  <div class="ticket" hidden>
+  <div class="ticket" id="host" hidden>
     <label
       >Rules<select id="mode">
         <option value="book">Rulebook</option>
@@ -116,7 +138,8 @@
       <option value="london">London practice</option>
     </select>
     <div hidden id="lookup">
-      <input id="term" placeholder="Town or stop, e.g. Liberec" />
+      <label for="term">Town or stop</label>
+      <input id="term" placeholder="Search, e.g. Liberec" />
       <select id="hits" aria-label="Matching stops"></select>
     </div>
     <label for="size">Map size</label
@@ -136,15 +159,18 @@
       >
       <button class="file" id="file">Import stops.txt</button>
     </details>
-    <button class="go wide" id="create">Create room</button>
+    <button class="go wide" id="create" disabled>Create room</button>
   </div>
   <aside>
-    <small
-      >During a Rulebook search, the hider shares GPS privately with the server,
+    <small class="privacy"
+      >In Rulebook search, the hider shares GPS privately with the server,
       even when locked. Seekers share question pins with the room.</small
     >
     <details>
-      <summary>How to play</summary>
+      <summary>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 19V5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1ZM12 6v14"/></svg>
+        How to play
+      </summary>
       <p>
         Use one phone per team. Share the room code before starting. The game
         picks who hides first.
@@ -165,7 +191,10 @@
       >
     </details>
     <details id="guide">
-      <summary>Investigation book</summary>
+      <summary>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10a3 3 0 0 1 3-3"/></svg>
+        Investigation book
+      </summary>
       <p>
         Pick a category to see its questions. Each answer gives the hider a
         draw. Repeats cost another draw for every previous use.
@@ -173,36 +202,51 @@
       <div id="families"></div>
       <div id="browse"></div>
     </details>
-    <button id="preview">Browse the hider deck</button>
-    <dialog id="gallery">
-      <button id="closeGallery">Close</button>
+    <button id="preview">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3h12v16H8zM4 6v16h13M11 8h6M11 12h4"/></svg>
+      Browse the hider deck
+    </button>
+    <dialog id="gallery" aria-label="Hider deck">
+      <div class="top"><strong>100 cards · Swipe to browse</strong><button id="closeGallery">Close</button></div>
       <div id="sample"></div>
     </dialog>
   </aside>
 </main>
 <nav aria-label="Game" hidden id="tabs"></nav>
 <main hidden id="game">
-  <div id="map"></div>
-  <div id="remaining"></div>
-  <details id="mapOptions">
-    <summary>Map settings</summary>
+  <div id="map" aria-label="Search map"></div>
+  <div id="mapStrip">
+    <div id="remaining"></div>
+    <button id="review" hidden></button>
+    <button id="settings" aria-controls="mapOptions" aria-label="Map settings" title="Map settings" aria-expanded="false">
+      <svg class="picto" aria-hidden="true" viewBox="0 0 24 24">
+        <path d="M3 7h3m5 0h10M3 17h10m5 0h3"/>
+        <circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>
+      </svg>
+    </button>
+  </div>
+  <div id="mapOptions" hidden>
+    <h2>Map settings</h2>
+    <small id="boardInfo"></small>
     <label class="zoneToggle"
-      >Disable Swiss cheese map<input
+      >Keep the area between stops open<input
         type="checkbox"
         role="switch"
         id="smoothBoard"
     /></label>
     <small
-      >Keep the whole board clear between stops. Clues still eliminate areas.
-      Stop zones appear below 10 possible stops or 10% of the starting
-      area.</small
+      >Clues still rule out areas. Individual stop zones appear when fewer than
+      10 stops or less than 10% of the starting area remain.</small
     >
     <small id="zoneStatus" aria-live="polite"></small>
-  </details>
-  <div id="gps"></div>
+  </div>
+  <div id="gps" hidden>
+    <div><b>Location</b><span id="fixText">Waiting for precise GPS…</span></div>
+    <button id="sharePin" data-do="rules:pin" hidden>Share pin<br>with hider</button>
+  </div>
   <div id="panel"></div>
   <form hidden id="chat">
-    <input id="msg" placeholder="Message everyone" maxlength="140" /><button
+    <input id="msg" aria-label="Message everyone" placeholder="Message everyone" maxlength="140" /><button
       class="go wide"
     >
       Send
@@ -229,3 +273,4 @@
 <script src="vendor/papaparse.min.js"></script>
 <script type="module" src="game.mjs"></script>
 <script type="module" src="route.mjs"></script>
+</html>
