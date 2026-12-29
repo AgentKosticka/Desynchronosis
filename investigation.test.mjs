@@ -2,8 +2,32 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { Room } from "./worker.mjs";
 import { model, compatible } from "./app/src/main/assets/investigate.mjs";
+import { distance } from "./app/src/main/assets/geo.mjs";
+import { indexPlaces } from "./app/src/main/assets/places.mjs";
 const read = (k) =>
   fs.readFileSync("app/src/main/assets/geo/" + k + ".json", "utf8");
+
+// The phone's repeated lookups must agree with the room's one-off scan,
+// including second place (uncertainty), co-located landmarks and exact ties.
+const landmarks = JSON.parse(read("p10"));
+const indexed = indexPlaces(landmarks);
+for (const p of [[50.08, 14.43], [49.195, 16.608], landmarks[0], ...landmarks.slice(100, 110)]) {
+  const [first, second] = landmarks
+    .map((id) => ({ id, d: distance(p, id) }))
+    .sort((a, b) => a.d - b.d);
+  assert.deepEqual(indexed(p), {
+    id: first.id,
+    d: first.d,
+    gap: (second.d - first.d) / 2,
+  });
+}
+const tied = [[0, 1, "A"], [0, -1, "B"], [0, 1, "C"]];
+const lookup = indexPlaces(tied);
+for (const p of [[0, 0], [0, 1]]) {
+  assert.equal(lookup(p).id, tied[0]);
+  assert.equal(lookup(p).gap, 0);
+}
+
 const db = new Map();
 let alarm;
 const room = new Room(

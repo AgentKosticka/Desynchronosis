@@ -1356,7 +1356,7 @@ textarea.filePreview {
   border-top: 1px solid var(--line);
   min-height: 54px;
 }
-#smoothBoard {
+.zoneToggle input {
   appearance: none;
   flex: none;
   width: 50px;
@@ -1368,7 +1368,7 @@ textarea.filePreview {
   background: #627283;
   cursor: pointer;
 }
-#smoothBoard:before {
+.zoneToggle input:before {
   content: "";
   display: block;
   width: 24px;
@@ -1376,15 +1376,54 @@ textarea.filePreview {
   border-radius: 50%;
   background: white;
 }
-#smoothBoard:checked {
+.zoneToggle input:checked {
   background: var(--red);
 }
-#smoothBoard:checked:before {
+.zoneToggle input:checked:before {
   transform: translateX(20px);
 }
 #zoneStatus {
   font-weight: 700;
   color: var(--ink);
+}
+#mapClues {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.clueHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+#restoreClues {
+  min-height: 44px;
+  margin: 0;
+  padding: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-decoration: underline;
+  white-space: nowrap;
+}
+#clueSwitches {
+  max-height: clamp(150px, 30dvh, 300px);
+  overflow-y: auto;
+}
+#clueSwitches input:focus-visible { outline-offset: -2px; }
+#clueSwitches .zoneToggle { padding-block: 8px; cursor: pointer; }
+#clueSwitches .picto {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 4px;
+  background: var(--cat);
+  color: var(--on-cat);
+}
+#clueSwitches span { flex: 1; overflow-wrap: anywhere; }
+#clueSwitches small {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
 }
 #planner { height:clamp(235px,36dvh,370px); margin:14px 0; background:#d8e2e8; }
 #planner .leaflet-control-attribution {font-size:10px}

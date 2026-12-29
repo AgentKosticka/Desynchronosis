@@ -1,5 +1,6 @@
 import { borderTest, zoneSpan } from "./geometry.mjs";
 import { distance } from "./geo.mjs";
+import { indexPlaces } from "./places.mjs";
 const poi = {
   0: 0,
   8: 8,
@@ -261,22 +262,30 @@ export async function model(q, s, load, fix) {
       ? buckets.get(Math.floor(p[0] * 200) * 10000 + Math.floor(p[1] * 200)) ||
         []
       : features;
-  const origin = nearest(point, nearby(point), linear);
+  // Only repeated map queries justify building an index. The room evaluates
+  // one private fix at a time, and streets and metro lines use segments.
+  const lookup =
+    !fix && !linear && features.length > 32
+      ? indexPlaces(features)
+      : (p) => nearest(p, nearby(p), linear);
+  const origin = lookup(point);
   if (k === 3 && origin.d > 75) return null;
+  // Only Tentacle answers must match an atlas name. An empty list still
+  // means no names are known, so a typed answer cannot exclude any stops.
   const options = tentacle
     ? [...new Set(features.map((f) => (linear ? f[0] : f[2])))].filter(
         (n) => !n.startsWith("OSM "),
       )
-    : [];
+    : undefined;
   return {
     options,
     features,
     linear,
-    evaluate(p) {
+    evaluate(p, fast = false) {
       const radial = tentacle ? distance(point, p) - reach : 0;
       if (radial > 0) return result("Out of reach", radial);
       if (!features.length) return null;
-      const other = nearest(p, nearby(p), linear);
+      const other = lookup(p);
       if (tentacle) {
         const label = linear ? other.id : other.id[2];
         return label.startsWith("OSM ")
@@ -284,11 +293,18 @@ export async function model(q, s, load, fix) {
           : result(label, Math.min(-radial, other.gap));
       }
       if (k === 3 && other.d > 75) return null;
-      if (k < 20)
-        return result(
-          yn(origin.id === other.id),
-          Math.min(origin.gap, other.gap),
-        );
+      if (k < 20) {
+        const same = origin.id === other.id;
+        const r = result(yn(same), Math.min(origin.gap, other.gap));
+        // GPS suggestions need confidence at both pins. For a released clue
+        // the seeker pin is fixed. Moving r metres from a stop can change the
+        // difference between distances to two landmarks by at most 2r.
+        if (!linear && !fast)
+          r.zoneMargin = same
+            ? other.gap
+            : (distance(p, origin.id) - other.d) / 2;
+        return r;
+      }
       const diff = other.d - origin.d;
       return result(diff < 0 ? "Closer" : "Further", Math.abs(diff));
     },
@@ -300,5 +316,9 @@ export function compatible(m, q, p, margin) {
   if (m.options && !m.options.includes(q.answer) && q.answer !== "Out of reach")
     return true;
   const r = m.evaluate(p, !margin);
-  return !r || r.answer === q.answer || (margin > 0 && r.margin <= margin);
+  return (
+    !r ||
+    r.answer === q.answer ||
+    (margin > 0 && (r.zoneMargin ?? r.margin) <= margin)
+  );
 }

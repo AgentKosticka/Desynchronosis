@@ -17,6 +17,8 @@ Card choices, confirmations, destination selection, challenge entries, photo pre
 
 ## Search map
 
+In Rulebook mode, **Map settings → Clues on this map** lists the answers the app can map, newest first. Turn off a clue to compare the remaining stops and hatching without it. This changes only your own map. New answers start enabled. **Use all**, a new turn or reopening the app restores all mapped clues. Photos, vetoes and answers the atlas cannot place remain on the clue board.
+
 Hatching starts outside the union of eligible station zones. It narrows as spatial clues arrive. The selected hiding zone can overlap clear land even when the station itself is in the hatching. Zoom into a numbered group to see its stops. Expand opens a full-screen map. Fit stops centers remaining candidates and Hide pins clears markers and trails.
 
 Rulebook Crew lets each team choose or remove an optional shared portrait. The app redraws it as a 96 px square JPEG. Only the last 64 explicitly shared seeker positions per team appear on the trail. Lines connect shared pins and do not represent actual journeys. Trails reset on capture. Portraits persist until removed or room expiry.

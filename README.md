@@ -2,9 +2,15 @@
 
 [![Android](https://github.com/AgentKosticka/Desynchronosis/actions/workflows/android.yml/badge.svg)](https://github.com/AgentKosticka/Desynchronosis/actions/workflows/android.yml)
 
-A multiplayer transit hide-and-seek game for Android 8 and later. One team hides near a transit stop. The other teams use questions to narrow down the map before the hider can build up time bonuses or play a curse.
+A multiplayer transit hide-and-seek game inspired by Hide and Seek from *Jet Lag: The Game*. Play on Android 8 or later or [sideload the iPhone build](ios/README.md). One team hides near a transit stop. The other teams use questions to narrow down the map before the hider can build up time bonuses or play a curse.
 
 **[Download the latest signed APK](https://github.com/AgentKosticka/Desynchronosis/releases/latest/download/Desynchronosis.apk)** · [All releases](https://github.com/AgentKosticka/Desynchronosis/releases) · [Playing guide](docs/playing.md)
+
+## Compare clues on the map
+
+Open **Map → Map settings → Clues on this map** during a Rulebook search. Switch off a clue to see which stops return, then tap **Use all** to restore the full set. Your choices stay on this phone and reset when the turn ends or you reopen the app. The clue board keeps every answer.
+
+Matching and Measuring answers now narrow the search using nearby landmarks in the Czech atlas. Large circular zones stay visible in the detailed view, and the app reuses earlier calculations when another clue arrives.
 
 ## Screenshots
 
@@ -23,7 +29,7 @@ These Android screenshots show a simulated game. In the Prague replay, one therm
 
 ## Install and play
 
-Sign in with a GitHub account that has access to this private repository. Download `Desynchronosis.apk` on your phone, open it and allow installation from that source if Android asks. Keep Android System WebView current.
+Download `Desynchronosis.apk` on your phone, open it and allow installation from that source if Android asks. Keep Android System WebView current.
 
 **Upgrading from a debug build?** Finish your game first. Android requires a one-time uninstall because the new release certificate differs. This clears your saved seat and settings. Subsequent releases signed with the same key can update in place.
 
@@ -51,6 +57,8 @@ npm test
 ```
 
 On Windows use `.\gradlew.bat :app:assembleDebug`. Install `app/build/outputs/apk/debug/app-debug.apk` on a test device. The Gradle vendor task copies frontend dependencies from npm. The optional `npm run live` test opens a real temporary room on the configured Worker.
+
+For the offline browser regression test, run `npx playwright-core install chromium` once and then `npm run test:map`. You can also set `CHROME_PATH` to an installed Chromium executable. The test uses local assets and simulated clues.
 
 ## Automated releases
 

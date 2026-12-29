@@ -117,11 +117,24 @@ function shade(
   const unit = distance(middle, at(w / 2 + 1, h / 2));
   const equatorScale = Math.cos((middle[0] * Math.PI) / 180) / unit;
   function disk(path, p, r) {
-    // Project geodesic radar rings, including large and high-latitude searches.
-    if (r > 1500) {
-      const rad = Math.PI / 180,
-        lat = p[0] * rad,
-        angle = r / 6371000;
+    const rad = Math.PI / 180,
+      lat = p[0] * rad,
+      angle = r / 6371000;
+    if (angle >= Math.PI) {
+      path.rect(-1, -1, w + 2, h + 2);
+      return true;
+    }
+    const { x, y } = projected([p[0], p[1]]);
+    // Mercator scale increases towards the poles. Bound the projected disk
+    // using its most poleward latitude, before tracing any off-tile rings.
+    const radius = (r * equatorScale) / Math.cos(lat);
+    const poleward = Math.abs(lat) + angle;
+    const extent =
+      poleward < Math.PI / 2 ? (r * equatorScale) / Math.cos(poleward) : Infinity;
+    if (x + extent < 0 || y + extent < 0 || x - extent > w || y - extent > h)
+      return false;
+    // At low zoom even a large hiding zone can be just a pixel across.
+    if (extent - radius > 0.1) {
       const count = Math.max(
         128,
         Math.min(4096, Math.ceil(Math.PI * Math.sqrt((5 * r) / unit))),
@@ -141,17 +154,15 @@ function shade(
         else path.lineTo(q.x, q.y);
       }
       path.closePath();
-      return;
+      return true;
     }
-    const { x, y } = projected([p[0], p[1]]);
-    const radius = (r * equatorScale) / Math.cos((p[0] * Math.PI) / 180);
-    if (x + radius < 0 || y + radius < 0 || x - radius > w || y - radius > h)
-      return false;
     path.moveTo(x + radius, y);
     path.arc(x, y, radius, 0, Math.PI * 2);
     return true;
   }
-  const zones = new Path2D();
+  // Bound the size of overlapping paths on national boards.
+  const batches = [];
+  let zones = new Path2D();
   let covered = false;
   function trace(path, ring) {
     ring.forEach((p, i) => {
@@ -174,6 +185,10 @@ function shade(
         distance(board[i], middle) > zoneSpan(state) + unit * w * 1.5
       )
         continue;
+      if (i && i % 128 === 0) {
+        batches.push(zones);
+        zones = new Path2D();
+      }
       if (state.shape && state.shape !== "circle") {
         trace(zones, zoneRing(board[i], state));
         covered = true;
@@ -199,7 +214,6 @@ function shade(
     ctx.stroke();
     if (!covered) return;
     if (state.polygons) ctx.clip(boundary, "evenodd");
-    if (!overview || !state.polygons) ctx.clip(zones);
     for (const [, q] of questions) {
       if (q.k < 40 || q.k > 49 || !["Yes", "No"].includes(q.answer)) continue;
       const ring = new Path2D();
@@ -208,7 +222,13 @@ function shade(
       ctx.clip(ring, "evenodd");
     }
     if (contour) ctx.clip(contour);
-    ctx.clearRect(-1, -1, w + 2, h + 2);
+    if (overview && state.polygons) ctx.clearRect(-1, -1, w + 2, h + 2);
+    else {
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = "#000";
+      for (const batch of batches) ctx.fill(batch);
+      ctx.fill(zones);
+    }
   }
   if (!covered || (!other.length && !quick)) return draw();
   // Contour the intersection of irregular clues. Refine each crossing

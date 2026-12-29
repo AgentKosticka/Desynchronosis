@@ -2,7 +2,7 @@ import { zoneRing, zoneSpan } from "./geometry.mjs";
 import { createMask } from "./mask.mjs";
 import { compatible, supported } from "./investigate.mjs";
 import { localModel } from "./atlas.mjs";
-import { initials } from "./teams.mjs";
+import { esc, initials } from "./teams.mjs";
 import { icon } from "./pictograms.mjs";
 import { book } from "./book.mjs";
 import { clueTitle } from "./question-menu.mjs";
@@ -13,10 +13,19 @@ let compiled = [],
   dots,
   possible = [];
 async function compile(s, stops, signature) {
+  // Released answers and the board are immutable for this search. Reuse
+  // their atlas lookups and station results as new questions arrive.
+  const previous = new Map(compiled.map((entry) => [entry.q.id, entry]));
   const list = [];
-  for (const q of s.history) {
+  const span = zoneSpan(s);
+  for (const [i, q] of s.history.entries()) {
+    if (previous.has(q.id)) {
+      list.push(previous.get(q.id));
+      continue;
+    }
     if (!supported(q.k) || ["Null", "Veto"].includes(q.answer)) continue;
     const m = await localModel(q, { ...s, stops });
+    if (version !== signature) return;
     if (!m || m.empty) continue;
     if (
       m.options &&
@@ -24,13 +33,58 @@ async function compile(s, stops, signature) {
       q.answer !== "Out of reach"
     )
       continue;
-    list.push([m, q]);
+    const eligible = Uint8Array.from(stops, (p) => compatible(m, q, p, span));
+    list.push({ m, q, number: i + 1, eligible, enabled: true });
   }
   if (version !== signature) return;
   compiling = false;
   compiled = list;
+  clueControls();
   paint(board, state);
 }
+
+// These switches only affect this map. Never edit the room's clue history.
+function clueControls() {
+  const section = document.getElementById("mapClues");
+  const rows = document.getElementById("clueSwitches");
+  const reset = document.getElementById("restoreClues");
+  section.hidden = !compiled.length;
+  rows.replaceChildren();
+  for (const entry of compiled.slice().reverse()) {
+    const { q, number } = entry;
+    const cat = book[q.k].cat;
+    const row = document.createElement("label");
+    row.className = "zoneToggle";
+    row.dataset.value = cat;
+    row.innerHTML = `${icon(cat)}
+      <span><small>${number} · ${cat}</small>${esc(clueTitle(q))} · ${esc(q.answer)}</span>
+      <input type="checkbox" role="switch">`;
+    const input = row.querySelector("input");
+    input.checked = entry.enabled;
+    input.onchange = () => {
+      entry.enabled = input.checked;
+      paint(board, state);
+    };
+    rows.append(row);
+  }
+  reset.onclick = () => {
+    for (const entry of compiled) entry.enabled = true;
+    for (const input of rows.querySelectorAll("input")) input.checked = true;
+    paint(board, state);
+  };
+}
+
+function updateMask() {
+  const models = compiled.filter((c) => c.enabled).map(({ m, q }) => [m, q]);
+  mask.updateMask(
+    board,
+    state,
+    models,
+    possible,
+    document.getElementById("smoothBoard").checked,
+  );
+}
+
 let map,
   points,
   mask,
@@ -50,7 +104,9 @@ export function paint(stops, s) {
   const signature = s.rules ? s.history.map((q) => q.id).join(",") : "";
   if (signature !== version) {
     version = signature;
-    compiled = [];
+    const ids = new Set(s.history.map((q) => q.id));
+    compiled = compiled.filter(({ q }) => ids.has(q.id));
+    if (!compiled.length) clueControls();
     compiling = !!signature;
     if (signature) queueMicrotask(() => compile(s, stops, signature));
   }
@@ -73,7 +129,7 @@ export function paint(stops, s) {
     toggle.checked = localStorage.getItem("smoothBoard") !== "0";
     toggle.onchange = () => {
       localStorage.setItem("smoothBoard", toggle.checked ? "1" : "0");
-      mask.updateMask(board, state, compiled, possible, toggle.checked);
+      updateMask();
     };
     dots = L.layerGroup().addTo(map);
     routes = L.layerGroup().addTo(map);
@@ -130,10 +186,11 @@ export function paint(stops, s) {
       ).addTo(routes);
     }
   }
+  const active = compiled.filter((c) => c.enabled);
   let left = 0;
   possible = stops.map((p, i) => {
     const ok = s.rules
-      ? compiled.every(([m, q]) => compatible(m, q, p, zoneSpan(s)))
+      ? active.every((c) => c.eligible[i])
       : s.history.every((q) => clue(stops, q, i) === q.answer);
     if (ok) left++;
     return ok;
@@ -144,24 +201,20 @@ export function paint(stops, s) {
     fitOnLoad = compiling;
   }
   stations();
-  mask.updateMask(
-    board,
-    state,
-    compiled,
-    possible,
-    document.getElementById("smoothBoard").checked,
-  );
+  updateMask();
+  const off = compiled.length - active.length;
+  document.getElementById("restoreClues").disabled = off === 0;
   const stats = document.getElementById("remaining");
-  const count = document.createElement("b");
-  count.textContent = left + " of " + board.length + " stops possible";
-  stats.replaceChildren(count);
+  let summary = `<b>${left} of ${board.length} stops possible</b>`;
   if (s.rules && s.history.length) {
-    const mapped = document.createElement("span");
-    mapped.textContent =
-      compiled.length +
-      (compiled.length === 1 ? " mapped clue" : " mapped clues");
-    stats.append(mapped);
+    const mapped = compiling
+      ? "Mapping clues…"
+      : off
+        ? `${active.length} active · ${off} off`
+        : active.length + (active.length === 1 ? " mapped clue" : " mapped clues");
+    summary += `<span>${mapped}</span>`;
   }
+  if (stats.innerHTML !== summary) stats.innerHTML = summary;
   return left;
 }
 

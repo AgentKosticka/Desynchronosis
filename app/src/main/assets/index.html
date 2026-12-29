@@ -259,7 +259,7 @@
 <main hidden id="game">
   <div id="map" aria-label="Search map"></div>
   <div id="mapStrip">
-    <div id="remaining"></div>
+    <div id="remaining" aria-live="polite" aria-atomic="true"></div>
     <button id="review" hidden></button>
     <button id="settings" aria-controls="mapOptions" aria-label="Map settings" title="Map settings" aria-expanded="false">
       <svg class="picto" aria-hidden="true" viewBox="0 0 24 24">
@@ -271,6 +271,14 @@
   <div id="mapOptions" hidden>
     <h2>Map settings</h2>
     <small id="boardInfo"></small>
+    <section id="mapClues" aria-labelledby="mapClueTitle" hidden>
+      <div class="clueHeading">
+        <h2 id="mapClueTitle">Clues on this map</h2>
+        <button id="restoreClues" disabled>Use all</button>
+      </div>
+      <div id="clueSwitches"></div>
+      <small>Switch off a clue to see which stops return. Only your map changes.</small>
+    </section>
     <label class="zoneToggle"
       >Keep the area between stops open<input
         type="checkbox"
